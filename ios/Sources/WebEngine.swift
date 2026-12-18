@@ -342,7 +342,6 @@ final class WebCoordinator: NSObject, WKURLSchemeHandler, WKScriptMessageHandler
         let config = URLSessionConfiguration.default
         config.httpCookieStorage = .shared
         config.httpShouldSetCookies = true
-        config.httpShouldHandleCookies = true
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         let session = URLSession(configuration: config)
         defer { session.finishTasksAndInvalidate() }
@@ -411,7 +410,6 @@ final class WebCoordinator: NSObject, WKURLSchemeHandler, WKScriptMessageHandler
         let cfg = URLSessionConfiguration.default
         cfg.httpCookieStorage = .shared
         cfg.httpShouldSetCookies = true
-        cfg.httpShouldHandleCookies = true
         let session = URLSession(configuration: cfg, delegate: NoRedirectDelegate.shared, delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
 
