@@ -7,6 +7,7 @@ import { getCachedGallery, loadGallery, loadPreviewGroup } from '../gallery-stor
 import { galleryDetailUrl, siteHost, parseGalleryDetail, langLabel } from '../parsers.js';
 import { categoryBadge, ratingView, displayTitle, refForThumb, errorBox } from '../render.js';
 import { requestSearch } from './search.js';
+import { diagBox, getLastDiag } from '../diag.js';
 
 const PREVIEW_COLS = 4;
 let lastScroll = { gid: 0, top: 0 };
@@ -127,6 +128,8 @@ export async function mount(ctx) {
       hint,
       onRetry: () => { clear(container); renderLoading(); init(true); },
     }));
+    const dg = e.diag || getLastDiag();
+    if (dg) container.append(diagBox(dg, { open: true }));
   }
 
   /* ------------------------------ 详情渲染 ------------------------------ */
