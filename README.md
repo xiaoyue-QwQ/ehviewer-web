@@ -240,6 +240,10 @@ Zeabur / Railway / Render / Fly.io / Koyeb 等选择「Dockerfile」部署本目
 
 **为什么能不用服务器**：`/api/*` 的 fetch 与图片、页面都被 App 内 Swift 直接处理（`URLSession` + 共享 `HTTPCookieStorage`），不存在浏览器 CORS/防盗链问题；Cookie 持久在 App 沙盒（`HTTPCookieStorage`），设置/进度在 `UserDefaults`（由垫片接管 localStorage）。前端通过 `window.__EH_NATIVE__` 自动隐藏「添加到主屏幕/WebClip」卡片，Service Worker 不注册（资源已在本地）。
 
+**已通过真实 CI 构建（2026-12-19）**：仓库 <https://github.com/xiaoyue-QwQ/ehviewer-web>（公开），工作流 `Build iOS Unsigned IPA` 在 `macos-latest` 上一次编译成功（`BUILD SUCCEEDED`），产物 `EhViewer-unsigned.ipa`（约 184 KB，arm64、未签名、Bundle ID `com.ehviewer.web`、最低 iOS 15.0，内嵌 27 个前端文件与 AppIcon）。Release 附件可直接下载：<https://github.com/xiaoyue-QwQ/ehviewer-web/releases>（每次构建 tag 为 `ci-<run_id>`，含 `EhViewer-unsigned.ipa`、`build.log`、`gen.log`）。
+
+> 首次遇到的真实编译错误：`URLSessionConfiguration.httpShouldHandleCookies` 不存在（只保留 `httpShouldSetCookies`），已修复。功能层运行时行为尚未在真机验证。
+
 **出包流程（GitHub Actions → 易签）**
 
 1. 把 `ehviewer-web` 目录推到 GitHub 仓库（公开仓库的 macOS Actions 免费；私有仓库每月 2000 分钟免费额度也够）。
