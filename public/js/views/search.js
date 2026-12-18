@@ -79,6 +79,26 @@ export async function mount(ctx) {
   );
   head.append(form);
 
+  // 常用标签快捷搜索：直接按站点要求的 命名空间:标签 形式填入（多词标签自动加引号）
+  const QUICK_TAGS = [
+    ['中文', 'language:chinese'],
+    ['日文', 'language:japanese'],
+    ['英文', 'language:english'],
+    ['韩文', 'language:korean'],
+    ['巨乳', 'female:"big breasts"'],
+    ['单女主', 'female:sole female'],
+    ['单男主', 'male:sole male'],
+    ['排除耽美', '-yaoi'],
+  ];
+  const quickRow = el('div', { class: 'tag-quick', attrs: { 'aria-label': '常用标签搜索' } },
+    el('span', { class: 'tag-quick-label', text: '常用标签' }),
+    ...QUICK_TAGS.map(([label, kw]) => el('button', {
+      class: 'chip chip-tag', attrs: { type: 'button', title: `搜索 ${kw}` },
+      onclick: () => { input.value = kw; submitSearch(); },
+    }, label)),
+  );
+  head.append(quickRow);
+
   // 分类多选
   const chipsEl = el('div', { class: 'cat-chips', attrs: { 'aria-label': '分类筛选' } });
   const allChip = el('button', { class: 'chip', attrs: { type: 'button' } }, '全部');
@@ -242,7 +262,8 @@ export async function mount(ctx) {
       feed = new GalleryFeed({
         listEl, footerEl, scroller: container,
         fetchPage: fetchSearchPage, onOpen: openGallery,
-        emptyTitle: '没有找到结果', emptyHint: '换个关键词，或放宽分类 / 高级筛选条件',
+        emptyTitle: '没有找到结果',
+        emptyHint: '换个关键词，或放宽分类 / 高级筛选条件。标签请用英文写法「命名空间:标签」，多词加引号，如 female:"big breasts"、language:chinese（中文标签名无法直接搜，可用上方常用标签）。',
         onPage: (res) => updateInfo(res),
       });
       S.feed = feed;
