@@ -2,6 +2,29 @@ import Foundation
 import WebKit
 import UIKit
 
+/// 记录重定向链（仅用于网络诊断：X-Eh-Hops / X-Eh-Final）
+private final class RedirectRecorder: NSObject, URLSessionTaskDelegate {
+    private let lock = NSLock()
+    private var list: [String] = []
+
+    var hops: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return list
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        let target = request.url?.absoluteString ?? ""
+        lock.lock()
+        if list.count < 6 { list.append("\(response.statusCode)→\(target)") }
+        lock.unlock()
+        completionHandler(request)
+    }
+}
+
 /// C1 混合壳核心：拦截 ehapp:// 自定义协议 → 本地静态资源 + /api/img，
 /// 前端 fetch('/api/*') 通过 messageHandler 桥接到原生 URLSession（带 Cookie/Referer/UA）。
 final class WebCoordinator: NSObject, WKURLSchemeHandler, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
@@ -156,6 +179,20 @@ final class WebCoordinator: NSObject, WKURLSchemeHandler, WKScriptMessageHandler
         return "https://\(fallback)/"
     }
 
+    /// 响应头只能是 ASCII：非可见字符替换为 '?' 并截断
+    private func asciiHeader(_ s: String, _ maxLen: Int) -> String {
+        let mapped = s.unicodeScalars.map { u -> Character in
+            let v = u.value
+            return (v >= 32 && v <= 126) ? Character(String(u)) : "?"
+        }
+        return String(String(mapped).prefix(maxLen))
+    }
+
+    private func cookieNamesFor(_ url: URL) -> String {
+        let cs = HTTPCookieStorage.shared.cookies(for: url) ?? []
+        return cs.map { $0.name }.sorted().joined(separator: ",")
+    }
+
     // MARK: - JS → Native 消息
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -214,8 +251,10 @@ final class WebCoordinator: NSObject, WKURLSchemeHandler, WKScriptMessageHandler
         return ["status": status, "headers": h, "body": stringify(object)]
     }
 
-    private func textResponse(status: Int, body: String, contentType: String) -> [String: Any] {
-        return ["status": status, "headers": ["Content-Type": contentType, "Cache-Control": "no-store"], "body": body]
+    private func textResponse(status: Int, body: String, contentType: String, extra: [String: String] = [:]) -> [String: Any] {
+        var h = ["Content-Type": contentType, "Cache-Control": "no-store"]
+        for (k, v) in extra { h[k] = v }
+        return ["status": status, "headers": h, "body": body]
     }
 
     private func decodeText(_ data: Data) -> String {
@@ -333,17 +372,21 @@ final class WebCoordinator: NSObject, WKURLSchemeHandler, WKScriptMessageHandler
             return jsonResponse(status: 403, object: ["error": "BAD_URL", "message": "只允许代理 E-Hentai / ExHentai / 论坛的 https 页面地址"])
         }
         let host = u.host?.lowercased() ?? fallbackHost
-        var req = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 25)
+        var req = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 12)
         req.setValue(Self.pageUA, forHTTPHeaderField: "User-Agent")
         req.setValue("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", forHTTPHeaderField: "Accept")
         req.setValue(Self.acceptLanguage, forHTTPHeaderField: "Accept-Language")
         req.setValue(validReferer(rawRef, fallback: fallbackHost), forHTTPHeaderField: "Referer")
 
+        let started = Date()
+        let recorder = RedirectRecorder()
         let config = URLSessionConfiguration.default
         config.httpCookieStorage = .shared
         config.httpShouldSetCookies = true
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        let session = URLSession(configuration: config)
+        config.timeoutIntervalForRequest = 12
+        config.timeoutIntervalForResource = 25
+        let session = URLSession(configuration: config, delegate: recorder, delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         do {
             let (data, resp) = try await session.data(for: req)
@@ -358,7 +401,15 @@ final class WebCoordinator: NSObject, WKURLSchemeHandler, WKScriptMessageHandler
                     "hint": hint,
                 ])
             }
-            return textResponse(status: 200, body: decodeText(data), contentType: "text/html; charset=utf-8")
+            let text = decodeText(data)
+            let extra: [String: String] = [
+                "X-Eh-Final": asciiHeader(http.url?.absoluteString ?? "", 400),
+                "X-Eh-Hops": asciiHeader(recorder.hops.joined(separator: " | "), 500),
+                "X-Eh-Cookie": asciiHeader(cookieNamesFor(u), 200),
+                "X-Eh-Ct": asciiHeader(http.value(forHTTPHeaderField: "Content-Type") ?? "", 80),
+                "X-Eh-Ms": String(Int(Date().timeIntervalSince(started) * 1000)),
+            ]
+            return textResponse(status: 200, body: text, contentType: "text/html; charset=utf-8", extra: extra)
         } catch {
             return errorPayload(error, host: host)
         }
