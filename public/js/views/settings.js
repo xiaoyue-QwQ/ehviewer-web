@@ -3,6 +3,7 @@
 import { el, icon, clear, toast } from '../util.js';
 import { settings, saveSettings, clearRecent } from '../store.js';
 import * as api from '../api.js';
+import { diagBox, diagItem, getDiags, clearDiags } from '../diag.js';
 
 export async function mount(ctx) {
   const { shell, container } = ctx;
@@ -265,10 +266,32 @@ export async function mount(ctx) {
     ),
   );
 
+  /* ---------- 4.5 网络诊断 ---------- */
+  const diagListEl = el('div', { class: 'diag-list' });
+  function renderDiagList() {
+    clear(diagListEl);
+    const list = getDiags();
+    if (!list.length) { diagListEl.append(el('div', { class: 'set-desc pad', text: '暂无请求记录。' })); return; }
+    for (const d of list.slice(0, 10)) diagListEl.append(diagItem(d));
+  }
+  container.append(
+    card('网络诊断（最近请求）',
+      diagListEl,
+      el('div', { class: 'set-desc pad', text: '记录最近 20 次页面请求：状态码、字节数、耗时、最终地址（含重定向）、发送的 Cookie 名、页面标题与开头文字。画廊解析失败或搜索无结果时，展开对应条目截图即可定位。' }),
+      el('div', { class: 'diag-actions' },
+        el('button', {
+          class: 'btn btn-ghost btn-sm', attrs: { type: 'button' },
+          onclick: () => { clearDiags(); renderDiagList(); toast('已清空诊断'); },
+        }, '清空诊断记录'),
+      ),
+    ),
+  );
+  renderDiagList();
+
   /* ---------- 5. 关于 ---------- */
   container.append(
     card('关于',
-      el('div', { class: 'about-line' }, el('b', { text: 'EhViewer Web' }), el('span', { class: 'mini-tag', text: window.__EH_NATIVE__ ? 'v1.0.0 · iOS' : 'v1.0.0 · PWA' })),
+      el('div', { class: 'about-line' }, el('b', { text: 'EhViewer Web' }), el('span', { class: 'mini-tag', text: window.__EH_NATIVE__ ? 'v1.0.1 · iOS' : 'v1.0.1 · PWA' })),
       el('div', { class: 'set-desc pad', text: window.__EH_NATIVE__ ? '把 EhViewer（Android，GPLv3）的解析规则搬到 iOS 原生壳：服务器同步信息（首页 / 热门 / 收藏）优先，站内搜索次之；页面与图床由 App 内置网络层代取。' : '把 EhViewer（Android，GPLv3）的解析规则搬到网页：服务器同步信息（首页 / 热门 / 收藏）优先，站内搜索次之；页面由本机 Node 代理代取，规避浏览器跨域与图床防盗链。' }),
       aboutServerEl,
       el('div', { class: 'set-desc pad', text: '本项目基于 GPLv3 发布，解析规则参考 EhViewer_CN_SXJ（BiLi_PC_Gamer 分支）。' }),
