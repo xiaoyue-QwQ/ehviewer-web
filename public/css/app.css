@@ -1266,3 +1266,22 @@ body.reader-open #toasts { bottom: calc(var(--safe-bottom) + 96px); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
+
+/* --------------------------------------------------------------------------
+   网络诊断（错误页 / 搜索空 / 设置页）
+   -------------------------------------------------------------------------- */
+.diag { margin: 10px 0; border: 1px solid var(--line); border-radius: 10px; background: rgba(255, 255, 255, 0.03); text-align: left; overflow: hidden; }
+.diag > summary { padding: 9px 11px; font-size: 11.5px; line-height: 1.5; color: var(--text-2); cursor: pointer; word-break: break-all; }
+.diag-rows { padding: 0 11px 9px; display: flex; flex-direction: column; gap: 5px; }
+.diag-row { display: flex; gap: 8px; font-size: 11.5px; line-height: 1.55; color: var(--text-2); }
+.diag-row b { flex: none; width: 44px; color: var(--text-3); font-weight: 650; }
+.diag-row span { flex: 1 1 auto; min-width: 0; word-break: break-all; white-space: pre-wrap; }
+.diag-list { display: flex; flex-direction: column; gap: 6px; }
+.diag-list .diag { margin: 0; }
+.diag-actions { padding: 6px 2px 0; }
+
+/* 常用标签快捷搜索 */
+.tag-quick { display: flex; align-items: center; gap: 6px; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 8px 2px 2px; }
+.tag-quick::-webkit-scrollbar { display: none; }
+.tag-quick-label { flex: none; font-size: 11.5px; color: var(--text-3); margin-right: 2px; }
+.tag-quick .chip { flex: none; white-space: nowrap; }
