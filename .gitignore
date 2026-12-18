@@ -1,0 +1,13 @@
+node_modules/
+shots/
+data/
+ehviewer-webclip.mobileconfig
+*.log
+.DS_Store
+real/
+.env
+data-test*/
+
+ios/build/
+out/
+ios/Resources/public/

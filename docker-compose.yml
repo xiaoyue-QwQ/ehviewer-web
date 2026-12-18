@@ -1,0 +1,37 @@
+# 云服务器一键部署：cp .env.example .env && 编辑 .env && docker compose up -d --build
+# 架构：caddy（公网 80/443，自动 HTTPS） → app（内网 8788，不直接暴露公网）
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      PORT: 8788
+      DATA_DIR: /data
+      EH_ACCESS_TOKEN: ${EH_ACCESS_TOKEN}
+      EH_PUBLIC_URL: ${EH_PUBLIC_URL}
+      EH_PROXY: ${EH_PROXY:-}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - ./data:/data
+    expose:
+      - "8788"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,112 @@
+name: Build iOS Unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'ios/**'
+      - 'public/**'
+      - '.github/workflows/ios.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Toolchain info
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
+
+      - name: Prepare embedded web resources
+        run: |
+          rm -rf ios/Resources/public
+          cp -R public ios/Resources/public
+          ls ios/Resources/public
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodegen generate 2>&1 | tee gen.log
+          ls -la
+
+      - name: Build unsigned app
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project EhViewerWeb.xcodeproj \
+            -scheme EhViewerWeb \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build 2>&1 | tee build.log | tail -80
+
+      - name: Package unsigned IPA
+        id: package
+        run: |
+          APP=$(find ios/build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          echo "App bundle: $APP"
+          test -n "$APP"
+          test -f "$APP/EhViewer"
+          test -f "$APP/public/index.html"
+          rm -rf out && mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          cd out && zip -qry ../EhViewer-unsigned.ipa Payload && cd ..
+          echo "--- ipa sample ---"
+          unzip -l EhViewer-unsigned.ipa | grep -E 'Payload/EhViewer.app/(EhViewer|Info.plist|public/index.html|public/js/parsers.js)$' || true
+          ls -lh EhViewer-unsigned.ipa
+
+      - name: Upload IPA artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: EhViewer-unsigned-ipa
+          path: EhViewer-unsigned.ipa
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload build log artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-log
+          path: |
+            ios/build.log
+            ios/gen.log
+          if-no-files-found: ignore
+
+      # 同时把 IPA / 日志挂到 Release，方便在手机上直接下载（不依赖登录 Actions 页面）
+      - name: Publish IPA / logs to GitHub Release
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="ci-${GITHUB_RUN_ID}"
+          ASSETS=""
+          if [ -f EhViewer-unsigned.ipa ]; then ASSETS="$ASSETS EhViewer-unsigned.ipa"; fi
+          if [ -f ios/build.log ]; then ASSETS="$ASSETS ios/build.log"; fi
+          if [ -f ios/gen.log ]; then ASSETS="$ASSETS ios/gen.log"; fi
+          if [ -z "$ASSETS" ]; then echo "no assets to publish"; exit 0; fi
+          gh release create "$TAG" $ASSETS \
+            --title "Build ${GITHUB_RUN_ID}" \
+            --notes "commit ${GITHUB_SHA} · run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            || gh release upload "$TAG" $ASSETS --clobber

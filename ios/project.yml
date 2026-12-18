@@ -1,0 +1,44 @@
+name: EhViewerWeb
+options:
+  bundleIdPrefix: com.ehviewer
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+  xcodeVersion: "15.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  EhViewerWeb:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Resources/public
+        type: folder
+        buildPhase: resources
+      - path: Resources/Assets.xcassets
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ehviewer.web
+        PRODUCT_NAME: EhViewer
+        INFOPLIST_FILE: Resources/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SUPPORTS_MACCATALYST: NO
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGNING_ALLOWED: NO
+        DEVELOPMENT_TEAM: ""
+schemes:
+  EhViewerWeb:
+    build:
+      targets:
+        EhViewerWeb: all
+    run:
+      config: Debug
+    archive:
+      config: Release

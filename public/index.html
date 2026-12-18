@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>EhViewer Web</title>
+  <meta name="description" content="EhViewer 的网页版：优先同步服务器信息（首页 / 热门 / 收藏），站内搜索次之；支持添加到主屏幕。">
+  <meta name="theme-color" content="#0f1115">
+  <meta name="color-scheme" content="dark light">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="EhViewer">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
+  <link rel="stylesheet" href="./css/app.css">
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <div id="app">
+    <header id="topbar">
+      <button id="btn-back" class="top-btn" type="button" aria-label="返回"></button>
+      <h1 id="page-title">EhViewer</h1>
+      <div id="top-actions"></div>
+    </header>
+    <main id="view" role="main"></main>
+    <nav id="tabbar" aria-label="主导航" hidden></nav>
+  </div>
+  <noscript>
+    <div class="noscript">需要启用 JavaScript 才能使用 EhViewer Web。</div>
+  </noscript>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "name": "ehviewer-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "EhViewer 的 PWA 网页版：参照 Safari 添加到主屏幕，服务器同步信息优先、站内搜索次优先",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "start": "node server/server.mjs",
+    "mock": "node tools/mock-server.mjs",
+    "test": "node --test",
+    "webclip": "node tools/make-webclip.mjs",
+    "icons": "python tools/make_icons.py"
+  },
+  "dependencies": {
+    "undici": "^6.21.0"
+  },
+  "devDependencies": {
+    "jsdom": "^25.0.1",
+    "puppeteer-core": "^23.11.1"
+  }
+}

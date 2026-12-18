@@ -1,0 +1,17 @@
+node_modules
+npm-debug.log
+shots
+real
+data
+docs
+tests
+tools
+work
+*.mobileconfig
+.env
+.git
+.gitignore
+README.md
+LICENSE
+ios
+.github
