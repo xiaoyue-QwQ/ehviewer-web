@@ -2,6 +2,7 @@
 
 import { el, icon } from './util.js';
 import { galleryCard, skeletonCards, spinner, errorBox, emptyBox } from './render.js';
+import { diagBox } from './diag.js';
 
 export class GalleryFeed {
   /**
@@ -197,6 +198,8 @@ export class GalleryFeed {
     if (!this.started) return;
     if (this.items.length === 0 && this.finished) {
       f.append(emptyBox(this.emptyTitle, this.emptyHint));
+      const lastDiag = (typeof window !== 'undefined' && window.__EH_LAST_DIAG__) || null;
+      if (lastDiag) f.append(diagBox(lastDiag, { open: true }));
       return;
     }
     if (this.finished) {
