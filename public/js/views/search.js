@@ -5,7 +5,7 @@ import { settings } from '../store.js';
 import { fetchPage } from '../api.js';
 import { parseGalleryList, buildListUrl, siteHost, CAT, CATEGORY_META, CATEGORY_LIST } from '../parsers.js';
 import { GalleryFeed } from '../feed.js';
-import { loadTagDB, translateQuery, suggestZh, parseSingleTag, splitQueryTerms, tagZh } from '../tagdb.js';
+import { loadTagDB, translateQuery, suggestZh, suggestEn, parseSingleTag, splitQueryTerms, tagZh } from '../tagdb.js';
 
 const HIST_KEY = 'ehviewer-web.search-history.v1';
 const MAX_HISTORY = 12;
@@ -111,30 +111,44 @@ export async function mount(ctx) {
     const after = v.slice(sugRange.end);
     const sepA = before && !/\s$/.test(before) ? ' ' : '';
     const sepB = after && !/^\s/.test(after) ? ' ' : '';
-    input.value = before + sepA + it.query + sepB + after;
+    // 保留手写的 `-` 排除前缀（`+` 会被去掉）
+    const sign = v[sugRange.start] === '-' ? '-' : '';
+    input.value = before + sepA + sign + it.query + sepB + after;
     hideSuggestions();
     try { input.focus(); } catch (_) { /* ignore */ }
     submitSearch({ picked: it });
   }
 
+  /** 从 display（如 female:"big breasts"）取出英文标签词（big breasts）用于候选展示 */
+  function englishWordOf(disp) {
+    let t = String(disp || '').replace(/^[A-Za-z][A-Za-z0-9_-]*:/, '');
+    if (/^".*"$/.test(t)) t = t.slice(1, -1);
+    return t || String(disp || '');
+  }
+
   async function refreshSuggestions() {
     if (destroyed) return;
     const { word, start, end } = currentWordInfo();
-    if (!/[\u3400-\u4dbf\u4e00-\u9fff]/.test(word)) { hideSuggestions(); return; }
+    const signCh = (word[0] === '+' || word[0] === '-') ? word[0] : '';
+    const bare = signCh ? word.slice(1) : word;
+    const isZh = /[\u3400-\u4dbf\u4e00-\u9fff]/.test(bare);
+    const isEn = !isZh && /^[A-Za-z][A-Za-z0-9_-]{1,}$/.test(bare) && !bare.includes(':');
+    if (!isZh && !isEn) { hideSuggestions(); return; }
     await loadTagDB();
     if (destroyed) return;
-    const list = suggestZh(word, 8);
+    const list = isZh ? suggestZh(bare, 8) : suggestEn(bare, 8);
     sugList = list;
     sugRange = { start, end };
     clear(sugEl);
     if (!list.length) { sugEl.classList.add('hidden'); return; }
     list.forEach((it, i) => {
+      const en = englishWordOf(it.display || it.query);
       sugEl.append(el('button', {
-        class: 'tag-sug-item', attrs: { type: 'button' },
+        class: 'tag-sug-item', attrs: { type: 'button', title: `使用 ${it.query}` },
         onclick: () => pickSuggestion(i),
       },
-        el('span', { class: 'tag-sug-zh', text: it.zh }),
-        el('span', { class: 'tag-sug-en', text: it.display || it.query }),
+        el('span', { class: 'tag-sug-en', text: en }),
+        el('span', { class: 'tag-sug-zh', text: `(${it.zh})` }),
       ));
     });
     sugEl.classList.remove('hidden');
@@ -156,12 +170,18 @@ export async function mount(ctx) {
           el('b', { text: c.from }), ' → ', el('code', { text: c.to })));
       }
     }
+    if (n.approx && n.approx.length) {
+      kids.push(el('span', { class: 'search-note-label', text: '近似匹配：' }));
+      for (const c of n.approx) {
+        kids.push(el('span', { class: 'search-note-item' }, el('b', { text: c.from }), ' ≈ ', el('b', { text: c.via }), ' → ', el('code', { text: c.to })));
+      }
+    }
     if (n.normalized && n.normalized.from !== n.normalized.to) {
       kids.push(el('span', { class: 'search-note-label', text: '已规范化：' }),
         el('span', { class: 'search-note-item' }, el('b', { text: n.normalized.from }), ' → ', el('code', { text: n.normalized.to })));
     }
     if (n.unresolved && n.unresolved.length) {
-      kids.push(el('span', { class: 'search-note-warn', text: `未识别中文：${n.unresolved.join('、')}（e站只索引英文标签，已保留原文参与搜索）` }));
+      kids.push(el('span', { class: 'search-note-warn', text: `未识别中文：${n.unresolved.join('、')}（没有足够接近的英文标签，已保留原文参与搜索；可在输入框下拉里挑选候选）` }));
     }
     if (!kids.length) { noteEl.classList.add('hidden'); return; }
     noteEl.append(...kids);
@@ -388,7 +408,7 @@ export async function mount(ctx) {
         listEl, footerEl, scroller: container,
         fetchPage: fetchSearchPage, onOpen: openGallery,
         emptyTitle: '没有找到结果',
-        emptyHint: '换个关键词，或放宽分类 / 高级筛选条件。多个标签（空格或 + 连接）表示「同时满足」，标签越多结果越少；可点下方按钮去掉某个标签重试。可直接输入中文标签（如 巨乳、中文、全彩）自动转成英文；支持 +包含 / -排除；手写多词标签用引号，如 female:"big breasts"。',
+        emptyHint: '换个关键词，或放宽分类 / 高级筛选条件。多个标签（空格或 + 连接）表示「同时满足」，标签越多结果越少；可点下方按钮去掉某个标签重试。可直接输入中文标签（如 巨乳、中文、姊妹）自动转成英文，词库没有的按最接近的标签近似匹配；输入时会弹出「英文 (中文)」候选；支持 +包含 / -排除。',
         emptyActions: buildRelaxActions,
         onPage: (res) => updateInfo(res),
       });
@@ -426,8 +446,8 @@ export async function mount(ctx) {
       // 手写的 `female:"big breasts"` 自动补上精确标签结束符 `$`
       input.value = tr.out;
     }
-    let note = { changes: tr.changes, unresolved: tr.unresolved, original: raw };
-    if (!tr.changes.length && !tr.unresolved.length && tr.out !== raw) {
+    let note = { changes: tr.changes, unresolved: tr.unresolved, approx: tr.approx || [], original: raw };
+    if (!tr.changes.length && !(tr.approx && tr.approx.length) && !tr.unresolved.length && tr.out !== raw) {
       note.normalized = { from: raw, to: tr.out };
     }
     if (!tr.changes.length && opts && opts.picked) {

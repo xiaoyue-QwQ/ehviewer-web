@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { loadTagDB, tagZh, groupZh, translateQuery, suggestZh, tagQuery, parseSingleTag, splitQueryTerms } from '../public/js/tagdb.js';
+import { loadTagDB, tagZh, groupZh, translateQuery, suggestZh, suggestEn, tagQuery, parseSingleTag, splitQueryTerms } from '../public/js/tagdb.js';
 import { buildListUrl } from '../public/js/parsers.js';
 
 test('tagdb: 中文译文查询（标签与分组）', async () => {
@@ -112,6 +112,63 @@ test('tagdb: +包含 / -排除 前缀搜索（空格分隔 token，中文与英�
   // 多个中文 token 用多空格/制表符分隔也正常
   const r10 = translateQuery('+巨乳   +中文');
   assert.equal(r10.out, 'female:"big breasts$" language:chinese');
+});
+
+test('tagdb: 同义/异体字标签与近似匹配（姊妹→sister，繁体觸手→tentacles）', async () => {
+  await loadTagDB();
+  // 别名/异体折叠：姊妹、姐姐、姊姊、妹妹 都映射到 female:sister
+  const r1 = translateQuery('+巨乳 +姊妹');
+  assert.equal(r1.out, 'female:"big breasts$" female:sister');
+  assert.deepEqual(r1.unresolved, []);
+  assert.deepEqual(r1.approx, []);
+  assert.equal(r1.changes.length, 2);
+  const r2 = translateQuery('-姊妹');
+  assert.equal(r2.out, '-female:sister');
+  // 词库没有的繁体写法：折叠后近似命中并标注 approx
+  const r3 = translateQuery('觸手');
+  assert.equal(r3.out, 'female:tentacles');
+  assert.deepEqual(r3.unresolved, []);
+  assert.equal(r3.approx.length, 1);
+  assert.equal(r3.approx[0].from, '觸手');
+  assert.equal(r3.approx[0].via, '触手');
+  assert.equal(r3.approx[0].to, 'female:tentacles');
+  const r4 = translateQuery('-觸手');
+  assert.equal(r4.out, '-female:tentacles');
+  assert.equal(r4.approx[0].to, '-female:tentacles');
+  // 与其它词混用
+  const r5 = translateQuery('+贫乳 +觸手');
+  assert.equal(r5.out, 'female:"small breasts$" female:tentacles');
+  assert.equal(r5.approx.length, 1);
+  // 完全找不到近似时仍保留原文并上报
+  const r6 = translateQuery('龘靐齉');
+  assert.equal(r6.out, '龘靐齉');
+  assert.deepEqual(r6.unresolved, ['龘靐齉']);
+  assert.deepEqual(r6.approx, []);
+});
+
+test('tagdb: 中文候选支持折叠匹配与近似，英文候选带中文标注', async () => {
+  await loadTagDB();
+  const s1 = suggestZh('姊妹', 8);
+  assert.ok(s1.length >= 1);
+  assert.ok(s1.some((x) => x.query === 'female:sister'));
+  assert.equal(s1[0].query, 'female:sister');
+  assert.equal(s1.filter((x) => x.query === 'female:sister').length, 1); // 同一查询去重
+
+  // 词库里没有的词：走近似候选
+  const s2 = suggestZh('觸手', 5);
+  assert.ok(s2.length >= 1);
+  assert.equal(s2[0].query, 'female:tentacles');
+  assert.equal(s2[0].zh, '触手');
+
+  // 英文输入候选：英文标签 + 中文译文
+  const e1 = suggestEn('breast', 8);
+  assert.ok(e1.length >= 1);
+  assert.ok(e1.every((x) => x.zh && x.query));
+  assert.ok(e1.some((x) => /big breasts/i.test(x.query) && x.zh === '巨乳'));
+  const e2 = suggestEn('small brea', 5);
+  assert.ok(e2.some((x) => /small breasts/i.test(x.query) && x.zh));
+  assert.deepEqual(suggestEn('a', 8), []);
+  assert.deepEqual(suggestEn('zzzzzz', 8), []);
 });
 
 test('tagdb: splitQueryTerms 按空白切分且保留引号内空格', () => {

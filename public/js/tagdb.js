@@ -35,7 +35,32 @@ const ALIASES = {
   '女同': ['female:yuri'],
   'ntr': ['female:netorare'],
   'NTR': ['female:netorare'],
+  '姊妹': ['female:sister'],
+  '姊姊': ['female:sister'],
+  '姐姐': ['female:sister'],
+  '妹妹': ['female:sister'],
+  '汉化': ['language:chinese'],
+  '漢化': ['language:chinese'],
 };
+
+/** 简繁 / 异体字折叠表（仅用于匹配，不改变显示；覆盖标签里常见写法，如 姊→姐） */
+const FOLD_PAIRS = '姊姐 妳你 祕秘 裡里 裏里 臺台 檯台 髮发 麵面 係系 喫吃 麼么 為为 與与 個个 這这 說说 時时 會会 來来 對对 開开 關关 學学 國国 愛爱 戀恋 體体 雙双 單单 處处 兒儿 樣样 點点 電电 車车 門门 問问 間间 聞闻 見见 現现 實实 寶宝 貝贝 買买 賣卖 頭头 臉脸 腳脚 襪袜 絲丝 線线 網网 織织 結结 緣缘 紅红 綠绿 藍蓝 黃黄 銀银 鐵铁 鎖锁 鏡镜 鐘钟 長长 陽阳 陰阴 雲云 風风 靈灵 龍龙 鳳凤 鳥鸟 魚鱼 貓猫 豬猪 雞鸡 鴨鸭 龜龟 獸兽 觸触 齒齿 腦脑 膚肤 無无 碼码 漢汉 語语 韓韩 蘭兰 義义 東东 馬马 島岛 灣湾 邊边 遠远 進进 運运 過过 達达 還还 著着 於于 從从 眾众 傘伞 乾干 嗎吗';
+const FOLD = (() => {
+  const m = new Map();
+  for (const part of FOLD_PAIRS.split(/\s+/)) {
+    if (part.length === 2 && part[0] !== part[1]) m.set(part[0], part[1]);
+  }
+  return m;
+})();
+
+function foldText(s) {
+  let out = '';
+  for (const ch of String(s == null ? '' : s)) out += FOLD.get(ch) || ch;
+  return out;
+}
+
+const CJK_SINGLE_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
+function isCjk(ch) { return CJK_SINGLE_RE.test(ch); }
 
 const NS_ORDER = ['language', 'female', 'male', 'other', 'mixed', 'reclass', 'parody', 'character', 'artist', 'group', 'cosplayer'];
 const TAG_NAMESPACES = new Set(NS_ORDER);
@@ -107,7 +132,10 @@ function buildIndex() {
     const q = arr[0];
     // 下拉里显示不带 $ 的友好写法，实际插入用带 $ 的精确查询
     const display = q.replace(/\$"$/, '"');
-    suggestions.push({ zh, query: q, display, pr: rankQuery(q) });
+    const fold = foldText(zh);
+    const seen = new Set();
+    for (const ch of fold) if (isCjk(ch)) seen.add(ch);
+    suggestions.push({ zh, query: q, display, pr: rankQuery(q), fold, flen: seen.size });
   });
   for (const k of byZh.keys()) if (k.length > maxKeyLen) maxKeyLen = k.length;
 }
@@ -169,18 +197,119 @@ export function tagZh(ns, tag) {
 }
 
 /** 输入中文时的标签候选（按“完全匹配 > 前缀 > 包含”排序） */
+/**
+ * 近似匹配：按「折叠后的中文字形重合度」给标签中文译文打分（不依赖语义模型，纯本地）。
+ * 用于「姊妹→姐妹→female:sister」「姐崎→…」这类写法/异体/近义差异。
+ */
+function fuzzyZh(text, limit = 6) {
+  const fq = foldText(text);
+  const qchars = [];
+  for (const ch of new Set(fq)) if (isCjk(ch)) qchars.push(ch);
+  if (!qchars.length) return [];
+  const scored = [];
+  for (const e of suggestions) {
+    let overlap = 0;
+    for (const c of qchars) if (e.fold.includes(c)) overlap++;
+    if (!overlap) continue;
+    const maxLen = Math.max(qchars.length, e.flen || 1);
+    let score = overlap / maxLen;
+    if (e.fold === fq) score = Math.max(score + 0.15, 1.15);
+    else if (e.fold.includes(fq) || fq.includes(e.fold)) score = Math.max(score, 0.85);
+    if (overlap >= 2) score += 0.1;
+    if (score < 0.5) continue;
+    scored.push({ e, score });
+  }
+  scored.sort((a, b) => b.score - a.score
+    || Math.abs(a.e.zh.length - text.length) - Math.abs(b.e.zh.length - text.length)
+    || a.e.pr - b.e.pr
+    || a.e.zh.localeCompare(b.e.zh));
+  return scored.slice(0, limit).map(({ e, score }) => ({ zh: e.zh, query: e.query, display: e.display, score }));
+}
+
+/** 输入中文时的标签候选（完全匹配 > 折叠/异体同义 > 前缀 > 包含 > 近似字形/语义） */
 export function suggestZh(text, limit = 8) {
   if (!byZh) return [];
   const q = String(text == null ? '' : text).trim();
   if (!q) return [];
+  const fq = foldText(q);
   const out = [];
+  const seen = new Set();
   for (const e of suggestions) {
-    if (!e.zh.includes(q)) continue;
-    const rank = e.zh === q ? 0 : (e.zh.startsWith(q) ? 1 : 2);
+    let rank = -1;
+    if (e.zh === q) rank = 0;
+    else if (e.fold === fq) rank = 1;            // 折叠后一致：姊妹 → 姐妹
+    else if (e.zh.startsWith(q)) rank = 2;
+    else if (e.fold.startsWith(fq)) rank = 3;
+    else if (e.zh.includes(q)) rank = 4;
+    else if (e.fold.includes(fq)) rank = 5;
+    if (rank < 0) continue;
+    seen.add(e.zh);
     out.push({ zh: e.zh, query: e.query, display: e.display, rank, len: e.zh.length, pr: e.pr });
   }
   out.sort((a, b) => a.rank - b.rank || a.len - b.len || a.pr - b.pr);
-  return out.slice(0, limit).map(({ zh, query, display }) => ({ zh, query, display }));
+  if (!out.length) {
+    for (const c of fuzzyZh(q, limit)) {
+      if (seen.has(c.zh)) continue;
+      seen.add(c.zh);
+      out.push({ zh: c.zh, query: c.query, display: c.display, rank: 6, len: c.zh.length, pr: rankQuery(c.query) + (1 - c.score) });
+    }
+  }
+  // 同一英文查询只保留最优的一条（别名/异体可能多条指向同一个标签，如 姊妹/姊姊/姐姐 → female:sister）
+  const res = [];
+  const seenQ = new Set();
+  for (const it of out) {
+    if (seenQ.has(it.query)) continue;
+    seenQ.add(it.query);
+    res.push({ zh: it.zh, query: it.query, display: it.display });
+    if (res.length >= limit) break;
+  }
+  return res;
+}
+
+let enIndex = null;
+function ensureEnIndex() {
+  if (enIndex) return enIndex;
+  enIndex = [];
+  if (DB && DB.t) {
+    for (const ns of Object.keys(DB.t)) {
+      const map = DB.t[ns] || {};
+      for (const [tag, zh] of Object.entries(map)) {
+        if (zh) enIndex.push({ ns, tag, tagL: tag.toLowerCase(), zh });
+      }
+    }
+  }
+  return enIndex;
+}
+
+/** 输入英文单词时的标签候选（按英文标签名包含匹配，同样返回中文译文用于展示） */
+export function suggestEn(text, limit = 8) {
+  if (!DB) return [];
+  const q = String(text == null ? '' : text).toLowerCase().replace(/^[+-]/, '').trim();
+  if (q.length < 2) return [];
+  const cands = [];
+  for (const e of ensureEnIndex()) {
+    const idx = e.tagL.indexOf(q);
+    if (idx < 0) continue;
+    let rank = 2;
+    if (idx === 0) rank = e.tagL.length === q.length ? 0 : 1;
+    const query = makeQuery(e.ns, e.tag);
+    cands.push({ zh: e.zh, query, display: query.replace(/\$"$/, '"'), rank, len: e.tagL.length, pr: rankQuery(query) });
+  }
+  cands.sort((a, b) => a.rank - b.rank || a.len - b.len || a.pr - b.pr);
+  const seen = new Set();
+  const seenDisp = new Set();
+  const out = [];
+  for (const it of cands) {
+    if (seen.has(it.query)) continue;
+    // 同一英文短语出现在不同命名空间（如 female:/male:）时，只留优先级最高的一条展示
+    const dispKey = `${String(it.display || '').replace(/^[A-Za-z][A-Za-z0-9_-]*:/, '')}|${it.zh}`;
+    if (seenDisp.has(dispKey)) continue;
+    seen.add(it.query);
+    seenDisp.add(dispKey);
+    out.push({ zh: it.zh, query: it.query, display: it.display });
+    if (out.length >= limit) break;
+  }
+  return out;
 }
 
 /**
@@ -198,10 +327,11 @@ export function suggestZh(text, limit = 8) {
  */
 export function translateQuery(input) {
   const raw = String(input == null ? '' : input);
-  if (!byZh) return { out: raw.replace(/\s+/g, ' ').trim(), changes: [], unresolved: [] };
+  if (!byZh) return { out: raw.replace(/\s+/g, ' ').trim(), changes: [], unresolved: [], approx: [] };
 
   const changes = [];
   const unresolved = [];
+  const approx = [];
   const outTokens = [];
 
   for (const tok of splitQueryTokens(raw)) {
@@ -218,7 +348,14 @@ export function translateQuery(input) {
 
     const tr = translateTokenBody(body);
     // 手写的 `female:"big breasts"` 自动补齐精确标签结束符 `$`（E-Hentai 语法要求）
-    const q = tr.out.replace(/([A-Za-z][A-Za-z0-9_-]*):"([^"$]+)"/g, (m, ns, tag) => `${ns}:"${tag}$"`);
+    let q = tr.out.replace(/([A-Za-z][A-Za-z0-9_-]*):"([^"$]+)"/g, (m, ns, tag) => `${ns}:"${tag}$"`);
+    // 未识别中文（连续 2 字及以上）：按折叠字形/近义找最接近的标签近似替换（姊妹 → 姐妹 → female:sister）
+    q = q.replace(/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]{2,}/g, (run) => {
+      const cand = fuzzyZh(run, 1)[0];
+      if (!cand) return run;
+      approx.push({ from: sign + run, to: (sign === '-' ? '-' : '') + cand.query, via: cand.zh });
+      return cand.query;
+    });
     // 排除项：负号必须紧贴在标签/关键词前（不能是 "- language:chinese"）；包含项：去掉显式加号
     outTokens.push(sign === '-' ? '-' + q : q);
 
@@ -228,15 +365,16 @@ export function translateQuery(input) {
         to: (sign === '-' ? '-' : '') + c.to,
       });
     });
-    const re = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+/g;
-    let mm;
-    while ((mm = re.exec(q))) {
-      if (!unresolved.includes(mm[0])) unresolved.push(mm[0]);
-    }
   }
 
   const out = outTokens.join(' ').replace(/\s+/g, ' ').trim();
-  return { out, changes, unresolved };
+  // 仍剩下的中文 = 既无精确翻译、也无足够接近的近似标签
+  const re = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+/g;
+  let mm;
+  while ((mm = re.exec(out))) {
+    if (!unresolved.includes(mm[0])) unresolved.push(mm[0]);
+  }
+  return { out, changes, unresolved, approx };
 }
 
 /** 按空白把查询切成 token；双引号内的空格不切分（`female:"big breasts$"`、`-"blue archive"` 保持整体） */
