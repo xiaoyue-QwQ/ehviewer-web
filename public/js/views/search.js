@@ -72,7 +72,7 @@ export async function mount(ctx) {
 
   // 搜索框
   const input = el('input', {
-    class: 'search-input', type: 'search', placeholder: '关键词 / 中文标签，如 巨乳、中文、blue archive',
+    class: 'search-input', type: 'search', placeholder: '关键词 / 中文标签；+包含 -排除，如 +巨乳 -中文',
     value: S.form.keyword, attrs: { enterkeyhint: 'search', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' },
   });
   const form = el('form', { class: 'search-bar', attrs: { role: 'search' }, onsubmit: (e) => { e.preventDefault(); submitSearch(); } },
@@ -157,7 +157,7 @@ export async function mount(ctx) {
       }
     }
     if (n.normalized && n.normalized.from !== n.normalized.to) {
-      kids.push(el('span', { class: 'search-note-label', text: '标签语法已补全：' }),
+      kids.push(el('span', { class: 'search-note-label', text: '已规范化：' }),
         el('span', { class: 'search-note-item' }, el('b', { text: n.normalized.from }), ' → ', el('code', { text: n.normalized.to })));
     }
     if (n.unresolved && n.unresolved.length) {
@@ -282,11 +282,12 @@ export async function mount(ctx) {
       histEl.append(el('div', { class: 'hero-tip' },
         icon('search'),
         el('p', {}, '服务器最新列表优先显示在「首页 / 热门」；这里用于站内搜索：'),
-        el('p', { class: 'hero-sub' }, '输入关键词或标签，支持多个词空格分隔，也支持：'),
+        el('p', { class: 'hero-sub' }, '输入中文标签或关键词；空格表示同时满足，+ 表示包含、- 表示排除：'),
         el('div', { class: 'hero-codes' },
-          el('code', { text: 'female:"big breasts"' }),
-          el('code', { text: 'language:chinese' }),
+          el('code', { text: '+巨乳 +中文' }),
+          el('code', { text: '+巨乳 -中文' }),
           el('code', { text: '-yaoi' }),
+          el('code', { text: 'female:"big breasts"' }),
         ),
       ));
       return;
@@ -357,7 +358,7 @@ export async function mount(ctx) {
         listEl, footerEl, scroller: container,
         fetchPage: fetchSearchPage, onOpen: openGallery,
         emptyTitle: '没有找到结果',
-        emptyHint: '换个关键词，或放宽分类 / 高级筛选条件。现在可以直接输入中文标签（如 巨乳、中文、全彩）自动转换成英文；也可手写「命名空间:标签」，多词加引号，如 female:"big breasts"、language:chinese。',
+        emptyHint: '换个关键词，或放宽分类 / 高级筛选条件。可直接输入中文标签（如 巨乳、中文、全彩）自动转成英文；支持 +包含 / -排除，如 +巨乳 -中文（空格分隔）；手写多词标签用引号，如 female:"big breasts"、language:chinese。',
         onPage: (res) => updateInfo(res),
       });
       S.feed = feed;

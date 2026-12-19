@@ -162,6 +162,23 @@ ehviewer-web/
 
 > 排查记录：用户多次反馈“部分标签明明有作品却 0 结果”。① v1.0.3 先按原版 `wrapTagKeyword` 给多词标签补了 `$`；② 真机复测 `巨乳萝莉 → female:"oppai loli$"` 仍是 HTTP 200 / 5417 B 的空结果页；③ v1.0.4 改走 `/tag/female:oppai+loli`（照着页面 href 原样写），真机仍是 200 / 5417 B 的「Front Page」标题页；④ 回头逐行读原版 `ListUrlBuilder.build()` 的 `MODE_TAG` 分支才发现关键：原版是 `host + "tag/" + URLEncoder.encode("ns:tag")`，**冒号被编码成了 `%3A`**（页面上 Chrome 显示的 href 是解码后的友好形式）。v1.0.5 改为整段 `ns:tag` 走与 Java `URLEncoder` 一致的编码（`:` → `%3A`、空格 → `+`、`! ' ( ) ~` 也编码），与原版 URL 逐字节一致。
 
+### 搜索语法：`+包含` / `-排除`（v1.0.6）
+
+搜索框现在按「空格分隔的 token」解析，支持 E-Hentai 的包含/排除语义，可直接与中文标签转换混用（双引号内的空格不切分）：
+
+| 输入 | 自动转换后的查询 | 实际请求 |
+| --- | --- | --- |
+| `+巨乳 +中文` | `female:"big breasts$" language:chinese` | `?f_search=female:"big breasts$" language:chinese`（多标签 AND） |
+| `+巨乳 -中文` | `female:"big breasts$" -language:chinese` | `?f_search=female:"big breasts$" -language:chinese`（包含 + 排除） |
+| `+中文` | `language:chinese` | 单标签 → `/tag/language%3Achinese` |
+| `+巨乳` | `female:"big breasts$"` | 单标签 → `/tag/female%3Abig+breasts` |
+| `-yaoi` | `-yaoi`（原样） | `?f_search=-yaoi` |
+| `+female:"big breasts" -yaoi` | `female:"big breasts$" -yaoi` | 自动补 `$`；排除项紧贴负号 |
+| `-女同` | `-female:yuri` | 中文别名同样支持排除 |
+| `巨乳 -中文` | `female:"big breasts$" -language:chinese` | 不加 `+` 的词默认就是包含 |
+
+规则：`+` 表示包含（输出时去掉加号，E-Hentai 包含项无需加号）；`-` 表示排除（输出 `-标签`，负号紧贴标签不能有空格）；英文多词标签手写时仍需引号（`female:"big breasts"` 会自动补 `$`）；未识别中文原样保留并在提示里说明。只有「恰好一个包含标签」时才走 `/tag/` 路由，带 `-` 或多标签都走 `f_search`。
+
 **数据来源**：原版 EhViewer 使用的 `tag-translations-zh-rCN`（Mapaler/EhViewer `tag-translations` 分支，原版 `EhTagDatabase` 同款数据源，共 35,587 条）；剔除译文与原名相同的 5,274 条后内置 **30,301 条**（female 589 / male 551 / language 87 / other 59 / mixed 22 / reclass 10 / parody 2,194 / character 5,416 / artist 11,820 / group 9,479 / cosplayer 74）。由 `python tools/build_tagdb.py --raw <原始文件>` 生成 `public/js/tagdb.data.js`（约 930 KB，**懒加载**：只在打开搜索页或详情页时加载；加载失败自动退化为纯英文，不影响使用）。
 
 > 说明：中文搜索是「中文标签 → 英文 `命名空间:标签`」的转换（e-hentai 只索引英文标签），不是把中文当关键词发给站点；不在翻译库里的中文词会提示“未识别”。

@@ -184,16 +184,83 @@ export function suggestZh(text, limit = 8) {
 }
 
 /**
- * 把搜索框文本里的中文标签词转换成 e-hentai 能识别的英文查询。
- * - 贪心最长匹配（“巨乳 中文” → `female:"big breasts" language:chinese`）
+ * 把搜索框文本里的中文标签词转换成 e-hentai 能识别的英文查询，并规范化查询语法：
+ * - 贪心最长匹配（“巨乳 中文” → `female:"big breasts$" language:chinese`）
  * - 纯 ASCII 的键要求词边界，避免误伤普通英文词
+ * - 支持 E-Hentai 的包含/排除写法（空格分隔的 token，双引号内空格不切分）：
+ *     `+巨乳 +中文` → `female:"big breasts$" language:chinese`（`+` 表示包含，输出时去掉加号）
+ *     `+巨乳 -中文` → `female:"big breasts$" -language:chinese`（`-` 紧贴标签，表示排除）
+ *     `+中文`       → `language:chinese`（单个标签仍会走 /tag/ 标签页）
+ * - 手写 `female:"big breasts"` 自动补精确标签结束符 `$`（带不带 `-` 都可以）
  * - 未识别的中文原样保留并在 unresolved 中返回（e站只索引英文标签）
  * @param {string} input
  * @returns {{out:string, changes:{from:string,to:string}[], unresolved:string[]}}
  */
 export function translateQuery(input) {
-  const s = String(input == null ? '' : input);
-  if (!byZh) return { out: s.replace(/[ \t]+/g, ' ').trim(), changes: [], unresolved: [] };
+  const raw = String(input == null ? '' : input);
+  if (!byZh) return { out: raw.replace(/\s+/g, ' ').trim(), changes: [], unresolved: [] };
+
+  const changes = [];
+  const unresolved = [];
+  const outTokens = [];
+
+  for (const tok of splitQueryTokens(raw)) {
+    let sign = '';
+    let body = tok;
+    if (body.length > 1 && (body[0] === '+' || body[0] === '-')) {
+      sign = body[0];
+      body = body.slice(1);
+    } else if (body === '+' || body === '-') {
+      // 孤立的 +/- 不当作包含/排除前缀，原样保留
+      outTokens.push(body);
+      continue;
+    }
+
+    const tr = translateTokenBody(body);
+    // 手写的 `female:"big breasts"` 自动补齐精确标签结束符 `$`（E-Hentai 语法要求）
+    const q = tr.out.replace(/([A-Za-z][A-Za-z0-9_-]*):"([^"$]+)"/g, (m, ns, tag) => `${ns}:"${tag}$"`);
+    // 排除项：负号必须紧贴在标签/关键词前（不能是 "- language:chinese"）；包含项：去掉显式加号
+    outTokens.push(sign === '-' ? '-' + q : q);
+
+    tr.changes.forEach((c, idx) => {
+      changes.push({
+        from: (idx === 0 && sign ? sign : '') + c.from,
+        to: (sign === '-' ? '-' : '') + c.to,
+      });
+    });
+    const re = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+/g;
+    let mm;
+    while ((mm = re.exec(q))) {
+      if (!unresolved.includes(mm[0])) unresolved.push(mm[0]);
+    }
+  }
+
+  const out = outTokens.join(' ').replace(/\s+/g, ' ').trim();
+  return { out, changes, unresolved };
+}
+
+/** 按空白把查询切成 token；双引号内的空格不切分（`female:"big breasts$"`、`-"blue archive"` 保持整体） */
+function splitQueryTokens(s) {
+  const out = [];
+  let cur = '';
+  let inQuote = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '"') {
+      inQuote = !inQuote;
+      cur += c;
+    } else if (!inQuote && /\s/.test(c)) {
+      if (cur) { out.push(cur); cur = ''; }
+    } else {
+      cur += c;
+    }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+/** 把一个 token 的主体（已去掉 +/- 前缀）里的中文标签词替换为英文查询 */
+function translateTokenBody(s) {
   const changes = [];
   let out = '';
   let i = 0;
@@ -228,14 +295,5 @@ export function translateQuery(input) {
       i += 1;
     }
   }
-  out = out.replace(/[ \t]+/g, ' ').trim();
-  // 手写的 `female:"big breasts"` 自动补齐精确标签结束符 `$`（E-Hentai 语法要求）
-  out = out.replace(/([A-Za-z][A-Za-z0-9_-]*):"([^"$]+)"/g, (m, ns, tag) => `${ns}:"${tag}$"`);
-  const unresolved = [];
-  const re = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+/g;
-  let m;
-  while ((m = re.exec(out))) {
-    if (!unresolved.includes(m[0])) unresolved.push(m[0]);
-  }
-  return { out, changes, unresolved };
+  return { out, changes };
 }

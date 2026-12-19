@@ -66,6 +66,54 @@ test('tagdb: 手写引号标签自动补 $ 精确结束符', async () => {
   assert.equal(r3.out, '"blue archive"'); // 普通短语不加 $
 });
 
+test('tagdb: +包含 / -排除 前缀搜索（空格分隔 token，中文与英文混用）', async () => {
+  await loadTagDB();
+
+  const r1 = translateQuery('+巨乳 +中文');
+  assert.equal(r1.out, 'female:"big breasts$" language:chinese');
+  assert.deepEqual(r1.unresolved, []);
+  assert.equal(r1.changes.length, 2);
+  assert.equal(r1.changes[0].from, '+巨乳');
+  assert.equal(r1.changes[0].to, 'female:"big breasts$"');
+
+  const r2 = translateQuery('+巨乳 -中文');
+  assert.equal(r2.out, 'female:"big breasts$" -language:chinese');
+  assert.equal(r2.changes.length, 2);
+  assert.equal(r2.changes[1].from, '-中文');
+  assert.equal(r2.changes[1].to, '-language:chinese');
+
+  const r3 = translateQuery('-女同');
+  assert.equal(r3.out, '-female:yuri');
+
+  const r4 = translateQuery('+female:"big breasts" -yaoi');
+  assert.equal(r4.out, 'female:"big breasts$" -yaoi');
+
+  const r5 = translateQuery('-female:"big breasts$"');
+  assert.equal(r5.out, '-female:"big breasts$"');
+
+  const r6 = translateQuery('+"blue archive" -"foo bar"');
+  assert.equal(r6.out, '"blue archive" -"foo bar"');
+
+  // 不加 + 的普通词与带符号的词混用
+  const r7 = translateQuery('巨乳 -中文');
+  assert.equal(r7.out, 'female:"big breasts$" -language:chinese');
+
+  // 单个 +标签：去掉 + 后仍识别为单标签（走 /tag/ 路由）
+  const r8 = translateQuery('+中文');
+  assert.equal(r8.out, 'language:chinese');
+  assert.notEqual(parseSingleTag(r8.out), null);
+  const r9 = translateQuery('+巨乳');
+  assert.equal(r9.out, 'female:"big breasts$"');
+  assert.deepEqual(parseSingleTag(r9.out), { ns: 'female', tag: 'big breasts' });
+  // 多标签 / 排除项不走单标签路由
+  assert.equal(parseSingleTag(r2.out), null);
+  assert.equal(parseSingleTag('-female:yuri'), null);
+
+  // 多个中文 token 用多空格/制表符分隔也正常
+  const r10 = translateQuery('+巨乳   +中文');
+  assert.equal(r10.out, 'female:"big breasts$" language:chinese');
+});
+
 test('tagdb: 中文联想候选', async () => {
   await loadTagDB();
   const list = suggestZh('巨乳', 5);
