@@ -1313,3 +1313,12 @@ body.reader-open #toasts { bottom: calc(var(--safe-bottom) + 96px); }
 .relax-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 .relax-row .chip-relax { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .relax-row .chip-relax:active { background: var(--accent-soft); }
+
+/* 发布日期筛选（搜索栏下单独一行） */
+.date-filter { display: flex; align-items: center; gap: 5px; margin: 2px 2px 6px; padding: 6px 7px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.025); }
+.date-filter.is-active { border-color: var(--accent); background: rgba(77, 182, 164, 0.08); }
+.date-filter-label { flex: none; font-size: 11px; color: var(--text-3); margin-right: 1px; }
+.date-sel { flex: 1 1 0; min-width: 0; height: 30px; padding: 0 2px 0 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text-2); font-size: 11.5px; font-weight: 650; font-family: inherit; }
+.date-sel:disabled { opacity: 0.42; }
+.chip-date-clear { flex: none; height: 28px; padding: 0 8px; font-size: 11px; }
+.chip-date-clear.hidden { display: none; }

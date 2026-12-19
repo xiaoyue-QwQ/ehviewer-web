@@ -144,7 +144,7 @@ function handleProxy(res, url) {
   const q = t.searchParams;
 
   if (p === '/') {
-    const isSearch = q.has('f_search') || q.has('f_cats') || q.has('advsearch');
+    const isSearch = q.has('f_search') || q.has('f_cats') || q.has('advsearch') || q.has('seek');
     if (isSearch) {
       const kw = q.get('f_search') || '';
       const page = Number(q.get('page') || '0');

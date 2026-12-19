@@ -3,12 +3,14 @@
 import { el, icon, clear, toast } from '../util.js';
 import { settings } from '../store.js';
 import { fetchPage } from '../api.js';
-import { parseGalleryList, buildListUrl, siteHost, CAT, CATEGORY_META, CATEGORY_LIST } from '../parsers.js';
+import { parseGalleryList, buildListUrl, siteHost, CAT, CATEGORY_META, CATEGORY_LIST, parsePostedMs, dateRangeFromParts } from '../parsers.js';
 import { GalleryFeed } from '../feed.js';
 import { loadTagDB, translateQuery, suggestZh, suggestEn, parseSingleTag, splitQueryTerms, tagZh } from '../tagdb.js';
 
 const HIST_KEY = 'ehviewer-web.search-history.v1';
 const MAX_HISTORY = 12;
+// 日期筛选时最多连续自动探查的页数（防止定位不到目标日期时无限翻页）
+const DATE_PAGE_BUDGET = 8;
 
 let S = null;
 let pendingQuery = null;
@@ -22,6 +24,7 @@ function defaultForm() {
   return {
     keyword: '',
     mask: CAT.ALL,
+    date: { y: '', m: '', d: '' },
     adv: { enabled: false, sname: true, stags: true, sdesc: false, minRating: -1, pageFrom: null, pageTo: null },
   };
 }
@@ -53,9 +56,11 @@ export async function mount(ctx) {
   shell.setActions([]);
 
   if (!S) S = { form: defaultForm(), searched: false, snapshot: null, feed: null };
+  if (!S.form.date) S.form.date = { y: '', m: '', d: '' };
   let newRun = false;
   if (pendingQuery != null) {
     S.form.keyword = pendingQuery;
+    S.form.date = { y: '', m: '', d: '' };
     S.note = null;
     pendingQuery = null;
     S.searched = true;
@@ -81,6 +86,77 @@ export async function mount(ctx) {
     el('button', { class: 'btn btn-primary search-go', attrs: { type: 'submit' } }, '搜索'),
   );
   head.append(form);
+
+  // 发布日期筛选（单独一行放在搜索栏下）：年 / 月 / 日，月日可留空（只选年 = 筛选整年发布的作品）
+  const dfYear = el('select', { class: 'date-sel date-y', attrs: { 'aria-label': '发布年份' } });
+  const dfMonth = el('select', { class: 'date-sel date-m', attrs: { 'aria-label': '发布月份' } });
+  const dfDay = el('select', { class: 'date-sel date-d', attrs: { 'aria-label': '发布日期（日）' } });
+  const dfClear = el('button', { class: 'chip chip-date-clear', attrs: { type: 'button', 'aria-label': '清除日期筛选' } }, '清除');
+  const dateBox = el('div', { class: 'date-filter', attrs: { role: 'group', 'aria-label': '按发布日期筛选' } },
+    el('span', { class: 'date-filter-label' }, '发布日期'), dfYear, dfMonth, dfDay, dfClear);
+
+  const dateState = S.form.date || (S.form.date = { y: '', m: '', d: '' });
+  const thisYear = new Date().getFullYear();
+  dfYear.append(el('option', { value: '', text: '全部年份' }));
+  for (let y = thisYear; y >= 2007; y--) dfYear.append(el('option', { value: String(y), text: `${y}年` }));
+
+  function dateDaysMax() {
+    const y = parseInt(dfYear.value, 10) || 2000;
+    const m = parseInt(dfMonth.value, 10) || 1;
+    return new Date(y, m, 0).getDate();
+  }
+  function fillMonths(keep) {
+    dfMonth.textContent = '';
+    dfMonth.append(el('option', { value: '', text: '全部月份' }));
+    for (let m = 1; m <= 12; m++) dfMonth.append(el('option', { value: String(m), text: `${m}月` }));
+    dfMonth.value = dfYear.value ? (keep || '') : '';
+  }
+  function fillDays(keep) {
+    const max = dateDaysMax();
+    dfDay.textContent = '';
+    dfDay.append(el('option', { value: '', text: '全部日' }));
+    for (let d = 1; d <= max; d++) dfDay.append(el('option', { value: String(d), text: `${d}日` }));
+    dfDay.value = (keep && Number(keep) <= max) ? String(keep) : '';
+  }
+  function syncDateUI() {
+    if (!dfYear.value) { dfMonth.value = ''; dfDay.value = ''; }
+    dfMonth.disabled = !dfYear.value;
+    dfDay.disabled = !dfYear.value || !dfMonth.value;
+    if (!dfMonth.value) dfDay.value = '';
+    dateBox.classList.toggle('is-active', !!dfYear.value);
+    dfClear.classList.toggle('hidden', !dfYear.value && !dfMonth.value && !dfDay.value);
+  }
+  function currentDateParts() {
+    return {
+      y: dfYear.value || '',
+      m: dfYear.value ? (dfMonth.value || '') : '',
+      d: (dfYear.value && dfMonth.value) ? (dfDay.value || '') : '',
+    };
+  }
+  function applyDateFilter() {
+    S.form.date = currentDateParts();
+    syncDateUI();
+    S.snapshot = null;
+    S.searched = true;
+    container.scrollTop = 0;
+    runSearch();
+  }
+  dfYear.addEventListener('change', () => { fillMonths(''); fillDays(''); applyDateFilter(); });
+  dfMonth.addEventListener('change', () => { fillDays(''); applyDateFilter(); });
+  dfDay.addEventListener('change', () => { applyDateFilter(); });
+  dfClear.addEventListener('click', () => {
+    dfYear.value = '';
+    fillMonths('');
+    fillDays('');
+    applyDateFilter();
+  });
+  dfYear.value = dateState.y || '';
+  fillMonths(dateState.m || '');
+  dfMonth.value = dfYear.value ? (dateState.m || '') : '';
+  fillDays(dateState.d || '');
+  dfDay.value = (dfMonth.value && dateState.d) ? String(dateState.d) : '';
+  syncDateUI();
+  head.append(dateBox);
 
   // 中文标签联想下拉（输入中文时出现，点选后替换为英文标签并直接搜索）
   const sugEl = el('div', { class: 'tag-sug hidden', attrs: { role: 'listbox', 'aria-label': '中文标签候选' } });
@@ -338,32 +414,54 @@ export async function mount(ctx) {
     if (!res || !S.searched) { infoEl.classList.add('hidden'); return; }
     infoEl.classList.remove('hidden');
     const parts = [];
+    const dr = dateRangeFromParts(S.form.date);
     const rc = res.resultCount || (feed && feed.resultCount) || '';
-    if (rc) parts.push(`共 ${rc} 条`);
+    // 日期筛选为客户端过滤，站点的结果总数不再准确，改为显示筛选条件
+    if (rc && !dr) parts.push(`共 ${rc} 条`);
+    if (dr) parts.push(`日期：${dr.label}`);
     if (feed && feed.items.length) parts.push(`已加载 ${feed.items.length} 项`);
     infoEl.append(
       el('span', { class: 'list-info-site' }, el('i', { class: 'live-dot' }), siteHost(settings.site).replace('https://', '')),
-      el('span', { class: 'list-info-text', text: `搜索：${S.form.keyword || '（分类筛选）'}${parts.length ? ' · ' + parts.join(' · ') : ''}` }),
+      el('span', { class: 'list-info-text', text: `搜索：${S.form.keyword || (dr ? '（按日期浏览）' : '（分类筛选）')}${parts.length ? ' · ' + parts.join(' · ') : ''}` }),
     );
   }
 
   async function fetchSearchPage(pageIndex, nextUrl) {
     const site = settings.site;
     const f = S.form;
+    const dr = dateRangeFromParts(f.date);
     // 单个标签优先走站点规范的 /tag/<ns>:<tag> 标签页（与画廊页标签链接一致）：
     // e-hentai 的 ?f_search= 对「命名空间+引号标签」经常返回 No hits，而 /tag/ 一定能命中
+    // 但日期筛选需要 f_search + seek 组合定位（seek 让列表从目标日期开始），所以有日期时不走 /tag/ 路由
     const single = parseSingleTag(f.keyword);
-    const url = nextUrl || (single
+    const url = nextUrl || ((!dr && single)
       ? buildListUrl({ mode: 'tag', site, page: pageIndex, tagNs: single.ns, tagName: single.tag })
       : buildListUrl({
           mode: 'search', site, page: pageIndex, keyword: f.keyword, categoryMask: f.mask,
-          adv: f.adv.enabled ? { ...f.adv } : null,
+          adv: f.adv.enabled ? { ...f.adv } : null, seek: dr ? dr.seek : '',
         }));
     const html = await fetchPage(url, { referer: siteHost(site) + '/' });
     const res = parseGalleryList(html);
-    const hasMore = res.noHits ? false : (!!res.nextHref || res.nextPage > 0 || (res.pages > 0 && pageIndex + 1 < res.pages));
+    let items = res.galleries;
+    let hasMore = res.noHits ? false : (!!res.nextHref || res.nextPage > 0 || (res.pages > 0 && pageIndex + 1 < res.pages));
+    if (dr) {
+      // 客户端按 posted 日期过滤：站点的 seek 只是把列表定位到起始日期，不能精确筛到年/月/日
+      items = items.filter((g) => {
+        const t = parsePostedMs(g.posted);
+        return !Number.isFinite(t) || (t >= dr.start && t < dr.end);
+      });
+      S.datePages = (S.datePages || 0) + 1;
+      let oldest = Infinity;
+      for (const g of res.galleries) {
+        const t = parsePostedMs(g.posted);
+        if (Number.isFinite(t) && t < oldest) oldest = t;
+      }
+      if (Number.isFinite(oldest) && oldest < dr.start) S.dateReachedStart = true;
+      if (S.datePages >= DATE_PAGE_BUDGET) S.dateCapped = true;
+      if (S.dateReachedStart || S.dateCapped) hasMore = false;
+    }
     return {
-      items: res.galleries, pages: res.pages, nextPage: res.nextPage, nextToken: res.nextHref || null,
+      items, pages: res.pages, nextPage: res.nextPage, nextToken: res.nextHref || null,
       resultCount: res.resultCount, hasMore, extra: { noHits: res.noHits },
     };
   }
@@ -372,34 +470,42 @@ export async function mount(ctx) {
     shell.navigate(`#/gallery/${gi.gid}/${gi.token}`);
   }
 
-  /** 空结果时的“放宽条件”按钮：多标签是同时满足（AND），可一键去掉其中某个标签重新搜索 */
+  /** 空结果时的说明与“放宽条件”按钮：日期筛选说明 + 多标签（AND）时一键去掉某个标签重搜 */
   function buildRelaxActions() {
-    const kw = (S.form.keyword || '').trim();
-    if (!kw) return null;
-    const terms = splitQueryTerms(kw);
-    const includes = terms.filter((t) => t && t !== '+' && t !== '-' && t[0] !== '-');
-    if (includes.length < 2) return null;
-    const labelOf = (term) => {
-      const single = parseSingleTag(term);
-      if (!single) return term.replace(/^"|"$/g, '');
-      const zh = tagZh(single.ns, single.tag);
-      return zh || single.tag;
-    };
-    const row = el('div', { class: 'relax-row', attrs: { 'aria-label': '去掉一个标签重新搜索' } });
-    for (const term of includes) {
-      row.append(el('button', {
-        class: 'chip chip-relax', attrs: { type: 'button', title: `去掉 ${term} 再搜索` },
-        onclick: () => {
-          const rest = terms.filter((t) => t !== term).join(' ');
-          input.value = rest;
-          submitSearch();
-        },
-      }, `去掉「${labelOf(term)}」`));
+    const kids = [];
+    const dr = dateRangeFromParts(S.form.date);
+    if (dr) {
+      let msg = `日期筛选：${dr.label}（按发布日期）没有命中`;
+      if (S.dateReachedStart) msg += '，已检查到该日期之前的作品';
+      else if (S.dateCapped && !S.dateReachedStart) msg += `，已连续探查最近 ${S.datePages} 页仍未到达该日期（该时段可能太早），可换更近的年份/月份或加上关键词`;
+      kids.push(el('div', { class: 'relax-title', text: msg }));
     }
-    return el('div', { class: 'relax-box' },
-      el('div', { class: 'relax-title', text: `全部 ${includes.length} 个条件需同时满足（空格/+ 为 AND），没有作品同时命中。可去掉一个条件重试：` }),
-      row,
-    );
+    const kw = (S.form.keyword || '').trim();
+    const terms = kw ? splitQueryTerms(kw) : [];
+    const includes = terms.filter((t) => t && t !== '+' && t !== '-' && t[0] !== '-');
+    if (includes.length >= 2) {
+      if (!dr) kids.push(el('div', { class: 'relax-title', text: `全部 ${includes.length} 个条件需同时满足（空格/+ 为 AND），没有作品同时命中。可去掉一个条件重试：` }));
+      const labelOf = (term) => {
+        const single = parseSingleTag(term);
+        if (!single) return term.replace(/^"|"$/g, '');
+        const zh = tagZh(single.ns, single.tag);
+        return zh || single.tag;
+      };
+      const row = el('div', { class: 'relax-row', attrs: { 'aria-label': '去掉一个标签重新搜索' } });
+      for (const term of includes) {
+        row.append(el('button', {
+          class: 'chip chip-relax', attrs: { type: 'button', title: `去掉 ${term} 再搜索` },
+          onclick: () => {
+            const rest = terms.filter((t) => t !== term).join(' ');
+            input.value = rest;
+            submitSearch();
+          },
+        }, `去掉「${labelOf(term)}」`));
+      }
+      kids.push(row);
+    }
+    if (!kids.length) return null;
+    return el('div', { class: 'relax-box' }, ...kids);
   }
 
   function ensureFeed() {
@@ -425,6 +531,9 @@ export async function mount(ctx) {
   }
 
   function runSearch() {
+    S.datePages = 0;
+    S.dateReachedStart = false;
+    S.dateCapped = false;
     ensureFeed();
     updateInfo(null);
     container.scrollTop = 0;

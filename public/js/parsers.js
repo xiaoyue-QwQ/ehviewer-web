@@ -883,6 +883,8 @@ export function buildListUrl(o) {
   if (mask !== CAT.ALL && mask >= 0) params.push('f_cats=' + ((~mask) & CAT.ALL));
   const kw = (o.keyword || '').trim();
   if (kw) params.push('f_search=' + encodeURIComponent(kw));
+  // E-Hentai 的日期锚点（列表从该日期开始列，官方支持的 seek 参数：YYYY-MM-DD / YYYY-MM / YYYY）
+  if (o.seek) params.push('seek=' + encodeURIComponent(o.seek));
   if (page > 0) params.push('page=' + page);
   const adv = o.adv || {};
   if (adv.enabled) {
@@ -906,4 +908,46 @@ export function buildListUrl(o) {
     }
   }
   return host + '/' + (params.length ? '?' + params.join('&') : '');
+}
+
+/* --------------------------------------------------------------------------
+   发布日期筛选（客户端过滤 + E-Hentai 的 seek 锚点）
+   -------------------------------------------------------------------------- */
+
+/** 解析列表里的 posted 文本（形如 "2026-12-18 14:25"）为本地时间毫秒；无法解析返回 NaN */
+export function parsePostedMs(posted) {
+  const m = String(posted == null ? '' : posted).match(/(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/);
+  if (!m) return NaN;
+  return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), 0, 0).getTime();
+}
+
+/**
+ * 由「年 / 月 / 日」构件算出发行日期范围与 seek 锚点（月、日可留空）：
+ * - 只填年：整年 [Y-01-01, (Y+1)-01-01)，seek=Y-01-01
+ * - 年 + 月：整月，seek=Y-MM-01
+ * - 年 + 月 + 日：当天，seek=Y-MM-DD
+ * 未填年份（或年份非法）返回 null。
+ * @param {{y?:string|number,m?:string|number,d?:string|number}} parts
+ * @returns {{start:number,end:number,seek:string,label:string}|null}
+ */
+export function dateRangeFromParts(parts) {
+  const p = parts || {};
+  const y = parseInt(p.y, 10);
+  if (!Number.isFinite(y) || y < 2007 || y > 2100) return null;
+  const pad = (n) => String(n).padStart(2, '0');
+  const m = parseInt(p.m, 10);
+  if (Number.isFinite(m) && m >= 1 && m <= 12) {
+    const d = parseInt(p.d, 10);
+    if (Number.isFinite(d) && d >= 1 && d <= 31) {
+      const start = new Date(y, m - 1, d).getTime();
+      const end = new Date(y, m - 1, d + 1).getTime();
+      return { start, end, seek: `${y}-${pad(m)}-${pad(d)}`, label: `${y}年${m}月${d}日` };
+    }
+    const start = new Date(y, m - 1, 1).getTime();
+    const end = new Date(y, m, 1).getTime();
+    return { start, end, seek: `${y}-${pad(m)}-01`, label: `${y}年${m}月` };
+  }
+  const start = new Date(y, 0, 1).getTime();
+  const end = new Date(y + 1, 0, 1).getTime();
+  return { start, end, seek: `${y}-01-01`, label: `${y}年` };
 }

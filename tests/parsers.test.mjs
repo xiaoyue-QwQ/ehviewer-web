@@ -13,6 +13,7 @@ globalThis.DOMParser = win.DOMParser;
 const {
   parseGalleryList, parseGalleryDetail, parseGalleryPage, parseFavorites, parsePreviewSet,
   buildListUrl, getFixedPreviewThumbUrl, handleThumbUrlResolution, getCategory, parsePageUrl,
+  parsePostedMs, dateRangeFromParts,
   EhError, CAT,
 } = await import('../public/js/parsers.js');
 
@@ -184,4 +185,42 @@ test('工具函数', () => {
   assert.equal(getCategory('Artist CG Sets'), CAT.ARTIST_CG);
   assert.equal(getCategory('non-h'), CAT.NON_H);
   assert.deepEqual(parsePageUrl('https://exhentai.org/s/0123456789/1234567-3'), { gid: 1234567, pToken: '0123456789', page: 2 });
+});
+
+test('日期筛选：年月日范围与 seek 锚点', () => {
+  const y = dateRangeFromParts({ y: '2026', m: '', d: '' });
+  assert.equal(y.seek, '2026-01-01');
+  assert.equal(y.label, '2026年');
+  assert.equal(y.start, new Date(2026, 0, 1).getTime());
+  assert.equal(y.end, new Date(2027, 0, 1).getTime());
+
+  const m = dateRangeFromParts({ y: '2026', m: '3', d: '' });
+  assert.equal(m.seek, '2026-03-01');
+  assert.equal(m.label, '2026年3月');
+  assert.equal(m.start, new Date(2026, 2, 1).getTime());
+  assert.equal(m.end, new Date(2026, 3, 1).getTime());
+
+  const d = dateRangeFromParts({ y: '2026', m: '3', d: '5' });
+  assert.equal(d.seek, '2026-03-05');
+  assert.equal(d.label, '2026年3月5日');
+  assert.equal(d.end - d.start, 24 * 3600 * 1000);
+
+  assert.equal(dateRangeFromParts({ y: '' }), null);
+  assert.equal(dateRangeFromParts({ y: '1999' }), null);
+  assert.equal(dateRangeFromParts({ y: '2026', m: '0' }).seek, '2026-01-01'); // 非法月份按整年
+  assert.equal(dateRangeFromParts({ y: '2026', m: '12', d: '' }).seek, '2026-12-01');
+});
+
+test('日期筛选：posted 文本解析与 seek 请求参数', () => {
+  assert.equal(parsePostedMs('2026-12-18 14:25'), new Date(2026, 11, 18, 14, 25).getTime());
+  assert.equal(parsePostedMs('2026-12-18'), new Date(2026, 11, 18).getTime());
+  assert.ok(Number.isNaN(parsePostedMs('')));
+  assert.ok(Number.isNaN(parsePostedMs('abc')));
+
+  assert.equal(buildListUrl({ mode: 'search', site: 'e', page: 0, keyword: '', seek: '2026-01-01' }),
+    'https://e-hentai.org/?seek=2026-01-01');
+  assert.equal(buildListUrl({ mode: 'search', site: 'e', page: 0, keyword: 'blue archive', seek: '2026-03-05' }),
+    'https://e-hentai.org/?f_search=blue%20archive&seek=2026-03-05');
+  // 不带 seek 时 URL 保持原样
+  assert.equal(buildListUrl({ mode: 'search', site: 'e', page: 0, keyword: 'x' }), 'https://e-hentai.org/?f_search=x');
 });
