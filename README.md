@@ -153,13 +153,14 @@ ehviewer-web/
 | 功能 | 说明 |
 | --- | --- |
 | 详情页标签 | 显示为 `英文 (中文)`，如 `big breasts (巨乳)`、`chinese (汉语)`、`glasses (眼镜)`；分组标题显示中文（语言 / 女性 / 原作…，title 为英文命名空间）。**点标签搜索只用英文 `female:"big breasts$"`，括号内的中文不参与搜索、不进请求 URL** |
-| 标签语法（v1.0.3 修复） | **多词标签必须写成 `命名空间:"标签$"`**（`$` 在引号内末尾，是 E-Hentai 的精确标签结束符）；只写 `female:"big breasts"` 不带 `$` 会被站点当普通关键词短语 → 0 结果（单词标签 `language:chinese` 不受影响）。已对齐原版 `wrapTagKeyword`/`TagSuggestion.rebuildKeyword`；搜索框手写 `female:"big breasts"` 回车也会自动补上 `$` 并提示 |
+| 标签语法（v1.0.3） | 多词标签查询文本统一成 `命名空间:"标签$"`（`$` 在引号内末尾，E-Hentai 精确标签结束符）；手写 `female:"big breasts"` 回车会自动补 `$` 并提示。注意：`?f_search=` 带引号标签部分场景仍会 No hits（见下条） |
+| 单标签路由（v1.0.4 修复） | **恰好一个标签的搜索改走站点规范标签页 `/tag/<ns>:<tag>`**（空格编码为 `+`，第 2 页起追加 `/<pageIndex>`），与真实画廊页的标签链接 `https://e-hentai.org/tag/female:big+breasts`（以及原版 `ListUrlBuilder.MODE_TAG`）完全一致。`parseSingleTag()` 负责识别：`female:"oppai loli$"` → `/tag/female:oppai+loli`；`language:chinese` → `/tag/language:chinese`。多标签（`language:chinese female:"big breasts$"`）、排除项（`-yaoi`）、普通关键词仍走 `f_search` |
 | 搜索框中文 | 输入中文立即出现候选（`巨乳` → `female:"big breasts$"`，下拉显示不带 `$` 的友好形式），点选后替换为英文并直接搜索；不点候选直接回车也会自动把中文标签词转换为英文查询（`中文 巨乳` → `language:chinese female:"big breasts$"`） |
 | 转换提示 | 搜索栏下方显示「中文已转换：巨乳 → female:"big breasts"」；未识别的中文单独提示并保留原文（e站只索引英文标签） |
 | 常见别名 | `中文/汉语/国语/简中/繁中 → language:chinese`、`日文/日语`、`英文/英语`、`韩文/韩语`、`无码/无修 → other:uncensored`、`黑丝/白丝/丝袜 → female:stockings`、`女同 → female:yuri`、`NTR → female:netorare` 等（见 `public/js/tagdb.js` 的 `ALIASES`） |
 | 多义词选取 | 同一中文对应多个英文标签时按 语言 > 女性 > 男性 > 其他 > 混合 > 重分类 > 原作 > 角色 > 画师 > 团队 > Coser 取第一个（如 `巨乳 → female:"big breasts"`、`全彩 → other:"full color"`）；联想下拉会列出所有匹配的词条 |
 
-> 排查记录：用户反馈“部分标签明明有作品却 0 结果”。对照原版确认是**多词标签缺少 `$` 结束符**——`?f_search=female:"big breasts"` 被 E-Hentai 当作标题短语搜索；改为 `?f_search=female:"big breasts$"` 后正确命中。单字/单词标签（如 `language:chinese`）不需要引号与 `$`，所以此前“部分标签正常”。
+> 排查记录：用户两次反馈“部分标签明明有作品却 0 结果”。① v1.0.3 先按原版 `wrapTagKeyword` 给多词标签补了 `$`；② 真机复测 `巨乳萝莉 → female:"oppai loli$"` 仍是 HTTP 200 / 5417 B 的 No hits（翻译库确认 `oppai loli` 存在，EhTagTranslation 最新库也仍收录），说明 `?f_search=` 对「命名空间+引号」的解析不可靠。最终对照真实画廊页标签链接（`/tag/female:big+breasts`）与原版 `MODE_TAG`：**单标签一律改走 `/tag/` 路由**（v1.0.4），不再依赖 f_search 的引号标签语法。
 
 **数据来源**：原版 EhViewer 使用的 `tag-translations-zh-rCN`（Mapaler/EhViewer `tag-translations` 分支，原版 `EhTagDatabase` 同款数据源，共 35,587 条）；剔除译文与原名相同的 5,274 条后内置 **30,301 条**（female 589 / male 551 / language 87 / other 59 / mixed 22 / reclass 10 / parody 2,194 / character 5,416 / artist 11,820 / group 9,479 / cosplayer 74）。由 `python tools/build_tagdb.py --raw <原始文件>` 生成 `public/js/tagdb.data.js`（约 930 KB，**懒加载**：只在打开搜索页或详情页时加载；加载失败自动退化为纯英文，不影响使用）。
 

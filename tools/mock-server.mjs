@@ -154,6 +154,13 @@ function handleProxy(res, url) {
     const page = Number(q.get('page') || '0');
     return sendHtml(res, page === 0 ? fix('list_home.html') : fix('list_home_page2.html'));
   }
+  if (p.startsWith('/tag/')) {
+    const seg = p.split('/').filter(Boolean);
+    const tag = seg[1] || '';
+    const idx = seg.length > 2 ? Number(seg[2]) || 0 : 0;
+    if (/zzzz/i.test(tag)) return sendHtml(res, fix('list_empty.html'));
+    return sendHtml(res, fix(idx === 0 ? 'list_home.html' : 'list_home_page2.html'));
+  }
   if (p === '/popular') return sendHtml(res, fix('popular.html'));
   if (p === '/favorites.php') {
     if (!state.loggedIn) return sendHtml(res, fix('favorites_needlogin.html'));

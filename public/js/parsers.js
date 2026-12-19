@@ -855,6 +855,13 @@ export function buildListUrl(o) {
   if (o.mode === 'popular') {
     return host + '/popular' + (page > 0 ? `?page=${page}` : '');
   }
+  if (o.mode === 'tag') {
+    // 单标签页：与站点画廊页标签链接完全一致，如 /tag/female:big+breasts（页 >1 追加 /<pageIndex>）
+    const ns = String(o.tagNs || '').trim().toLowerCase();
+    const tag = String(o.tagName || '').trim().replace(/\s+/g, ' ');
+    const enc = encodeURIComponent(tag).replace(/%20/g, '+');
+    return `${host}/tag/${ns}:${enc}` + (page > 0 ? `/${page}` : '');
+  }
   if (o.mode === 'favorites') {
     const params = [];
     const cat = o.favcat;

@@ -5,7 +5,7 @@ import { settings } from '../store.js';
 import { fetchPage } from '../api.js';
 import { parseGalleryList, buildListUrl, siteHost, CAT, CATEGORY_META, CATEGORY_LIST } from '../parsers.js';
 import { GalleryFeed } from '../feed.js';
-import { loadTagDB, translateQuery, suggestZh } from '../tagdb.js';
+import { loadTagDB, translateQuery, suggestZh, parseSingleTag } from '../tagdb.js';
 
 const HIST_KEY = 'ehviewer-web.search-history.v1';
 const MAX_HISTORY = 12;
@@ -329,10 +329,15 @@ export async function mount(ctx) {
   async function fetchSearchPage(pageIndex, nextUrl) {
     const site = settings.site;
     const f = S.form;
-    const url = nextUrl || buildListUrl({
-      mode: 'search', site, page: pageIndex, keyword: f.keyword, categoryMask: f.mask,
-      adv: f.adv.enabled ? { ...f.adv } : null,
-    });
+    // 单个标签优先走站点规范的 /tag/<ns>:<tag> 标签页（与画廊页标签链接一致）：
+    // e-hentai 的 ?f_search= 对「命名空间+引号标签」经常返回 No hits，而 /tag/ 一定能命中
+    const single = parseSingleTag(f.keyword);
+    const url = nextUrl || (single
+      ? buildListUrl({ mode: 'tag', site, page: pageIndex, tagNs: single.ns, tagName: single.tag })
+      : buildListUrl({
+          mode: 'search', site, page: pageIndex, keyword: f.keyword, categoryMask: f.mask,
+          adv: f.adv.enabled ? { ...f.adv } : null,
+        }));
     const html = await fetchPage(url, { referer: siteHost(site) + '/' });
     const res = parseGalleryList(html);
     const hasMore = res.noHits ? false : (!!res.nextHref || res.nextPage > 0 || (res.pages > 0 && pageIndex + 1 < res.pages));

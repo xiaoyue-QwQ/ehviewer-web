@@ -38,6 +38,7 @@ const ALIASES = {
 };
 
 const NS_ORDER = ['language', 'female', 'male', 'other', 'mixed', 'reclass', 'parody', 'character', 'artist', 'group', 'cosplayer'];
+const TAG_NAMESPACES = new Set(NS_ORDER);
 
 function rankQuery(q) {
   const idx = q.indexOf(':');
@@ -54,6 +55,23 @@ function rankQuery(q) {
 export function tagQuery(ns, tag) {
   const t = String(tag == null ? '' : tag).trim().replace(/\s+/g, ' ');
   return /[\s"]/.test(t) ? `${ns}:"${t}$"` : `${ns}:${t}`;
+}
+
+/**
+ * 判断查询是否恰好是「一个标签」（如 `female:"oppai loli$"`、`language:chinese`）。
+ * 是的话可走站点规范的 /tag/<ns>:<tag> 标签页（和画廊页标签链接一致）；
+ * 多标签、关键词、排除项（-yaoi）返回 null。
+ * @returns {{ns:string, tag:string}|null}
+ */
+export function parseSingleTag(q) {
+  const s = String(q == null ? '' : q).trim();
+  const m = s.match(/^([A-Za-z]+):(?:"([^"]+)"|([^\s"]+))$/);
+  if (!m) return null;
+  const ns = m[1].toLowerCase();
+  if (!TAG_NAMESPACES.has(ns)) return null;
+  const tag = (m[2] != null ? m[2] : m[3]).replace(/\$+$/, '').trim().replace(/\s+/g, ' ');
+  if (!tag) return null;
+  return { ns, tag };
 }
 
 function makeQuery(ns, tag) {

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { loadTagDB, tagZh, groupZh, translateQuery, suggestZh, tagQuery } from '../public/js/tagdb.js';
+import { loadTagDB, tagZh, groupZh, translateQuery, suggestZh, tagQuery, parseSingleTag } from '../public/js/tagdb.js';
+import { buildListUrl } from '../public/js/parsers.js';
 
 test('tagdb: 中文译文查询（标签与分组）', async () => {
   await loadTagDB();
@@ -75,4 +76,30 @@ test('tagdb: 中文联想候选', async () => {
   const alias = suggestZh('中文', 5);
   assert.ok(alias.some((x) => x.query === 'language:chinese'));
   assert.deepEqual(suggestZh('', 5), []);
+});
+
+test('tagdb: 单标签查询识别（走 /tag/ 标签页）', () => {
+  assert.deepEqual(parseSingleTag('female:"oppai loli$"'), { ns: 'female', tag: 'oppai loli' });
+  assert.deepEqual(parseSingleTag('language:chinese'), { ns: 'language', tag: 'chinese' });
+  assert.deepEqual(parseSingleTag('other:"full color"'), { ns: 'other', tag: 'full color' });
+  assert.deepEqual(parseSingleTag('female:"big breasts$"'), { ns: 'female', tag: 'big breasts' });
+  assert.equal(parseSingleTag('language:chinese female:"big breasts$"'), null);
+  assert.equal(parseSingleTag('-yaoi'), null);
+  assert.equal(parseSingleTag('-female:"big breasts$"'), null);
+  assert.equal(parseSingleTag('blue archive'), null);
+  assert.equal(parseSingleTag('http:"//example.com"'), null);
+  assert.equal(parseSingleTag(''), null);
+});
+
+test('tagdb: /tag/ 标签页 URL 与站点画廊标签链接一致', () => {
+  assert.equal(buildListUrl({ mode: 'tag', site: 'e', page: 0, tagNs: 'female', tagName: 'big breasts' }),
+    'https://e-hentai.org/tag/female:big+breasts');
+  assert.equal(buildListUrl({ mode: 'tag', site: 'e', page: 0, tagNs: 'other', tagName: 'variant set' }),
+    'https://e-hentai.org/tag/other:variant+set');
+  assert.equal(buildListUrl({ mode: 'tag', site: 'e', page: 1, tagNs: 'female', tagName: 'big breasts' }),
+    'https://e-hentai.org/tag/female:big+breasts/1');
+  assert.equal(buildListUrl({ mode: 'tag', site: 'ex', page: 0, tagNs: 'female', tagName: 'yuri' }),
+    'https://exhentai.org/tag/female:yuri');
+  assert.equal(buildListUrl({ mode: 'tag', site: 'e', page: 0, tagNs: 'female', tagName: 'fate/stay night' }),
+    'https://e-hentai.org/tag/female:fate%2Fstay+night');
 });
