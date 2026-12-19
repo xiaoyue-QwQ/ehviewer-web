@@ -1306,3 +1306,10 @@ body.reader-open #toasts { bottom: calc(var(--safe-bottom) + 96px); }
 .search-note-item b { font-weight: 650; color: var(--text); }
 .search-note-item code { font-size: 11px; color: var(--text-2); background: var(--surface); padding: 1px 5px; border-radius: 5px; }
 .search-note-warn { flex: 1 1 100%; color: #e0a84e; }
+
+/* 搜索空结果：放宽条件（去掉某个标签重搜） */
+.relax-box { margin: 12px auto 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.03); max-width: 560px; }
+.relax-title { font-size: 11.5px; line-height: 1.6; color: var(--text-2); margin-bottom: 8px; text-align: left; }
+.relax-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.relax-row .chip-relax { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.relax-row .chip-relax:active { background: var(--accent-soft); }

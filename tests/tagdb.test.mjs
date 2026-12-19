@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { loadTagDB, tagZh, groupZh, translateQuery, suggestZh, tagQuery, parseSingleTag } from '../public/js/tagdb.js';
+import { loadTagDB, tagZh, groupZh, translateQuery, suggestZh, tagQuery, parseSingleTag, splitQueryTerms } from '../public/js/tagdb.js';
 import { buildListUrl } from '../public/js/parsers.js';
 
 test('tagdb: 中文译文查询（标签与分组）', async () => {
@@ -112,6 +112,14 @@ test('tagdb: +包含 / -排除 前缀搜索（空格分隔 token，中文与英�
   // 多个中文 token 用多空格/制表符分隔也正常
   const r10 = translateQuery('+巨乳   +中文');
   assert.equal(r10.out, 'female:"big breasts$" language:chinese');
+});
+
+test('tagdb: splitQueryTerms 按空白切分且保留引号内空格', () => {
+  assert.deepEqual(splitQueryTerms('female:"small breasts$" female:incest language:chinese'),
+    ['female:"small breasts$"', 'female:incest', 'language:chinese']);
+  assert.deepEqual(splitQueryTerms('+巨乳  -中文   +中文'), ['+巨乳', '-中文', '+中文']);
+  assert.deepEqual(splitQueryTerms('"blue archive" -"foo bar"'), ['"blue archive"', '-"foo bar"']);
+  assert.deepEqual(splitQueryTerms(''), []);
 });
 
 test('tagdb: 中文联想候选', async () => {

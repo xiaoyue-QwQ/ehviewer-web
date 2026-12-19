@@ -28,6 +28,7 @@ export class GalleryFeed {
     this.onUpdate = o.onUpdate || null;
     this.emptyTitle = o.emptyTitle || '没有内容';
     this.emptyHint = o.emptyHint || '';
+    this.emptyActions = o.emptyActions || null;
     this.skeletonCount = o.skeletonCount || 5;
 
     this.items = [];
@@ -198,6 +199,12 @@ export class GalleryFeed {
     if (!this.started) return;
     if (this.items.length === 0 && this.finished) {
       f.append(emptyBox(this.emptyTitle, this.emptyHint));
+      if (typeof this.emptyActions === 'function') {
+        try {
+          const extra = this.emptyActions();
+          if (extra) f.append(extra);
+        } catch (_) { /* 忽略空状态扩展渲染失败 */ }
+      }
       const lastDiag = (typeof window !== 'undefined' && window.__EH_LAST_DIAG__) || null;
       if (lastDiag) f.append(diagBox(lastDiag, { open: true }));
       return;

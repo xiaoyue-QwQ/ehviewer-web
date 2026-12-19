@@ -259,6 +259,11 @@ function splitQueryTokens(s) {
   return out;
 }
 
+/** 对外：按空白切分查询（双引号内的空格不切分），供空结果“去掉某标签”等 UI 使用 */
+export function splitQueryTerms(input) {
+  return splitQueryTokens(String(input == null ? '' : input));
+}
+
 /** 把一个 token 的主体（已去掉 +/- 前缀）里的中文标签词替换为英文查询 */
 function translateTokenBody(s) {
   const changes = [];

@@ -5,7 +5,7 @@ import { settings } from '../store.js';
 import { fetchPage } from '../api.js';
 import { parseGalleryList, buildListUrl, siteHost, CAT, CATEGORY_META, CATEGORY_LIST } from '../parsers.js';
 import { GalleryFeed } from '../feed.js';
-import { loadTagDB, translateQuery, suggestZh, parseSingleTag } from '../tagdb.js';
+import { loadTagDB, translateQuery, suggestZh, parseSingleTag, splitQueryTerms, tagZh } from '../tagdb.js';
 
 const HIST_KEY = 'ehviewer-web.search-history.v1';
 const MAX_HISTORY = 12;
@@ -352,13 +352,44 @@ export async function mount(ctx) {
     shell.navigate(`#/gallery/${gi.gid}/${gi.token}`);
   }
 
+  /** 空结果时的“放宽条件”按钮：多标签是同时满足（AND），可一键去掉其中某个标签重新搜索 */
+  function buildRelaxActions() {
+    const kw = (S.form.keyword || '').trim();
+    if (!kw) return null;
+    const terms = splitQueryTerms(kw);
+    const includes = terms.filter((t) => t && t !== '+' && t !== '-' && t[0] !== '-');
+    if (includes.length < 2) return null;
+    const labelOf = (term) => {
+      const single = parseSingleTag(term);
+      if (!single) return term.replace(/^"|"$/g, '');
+      const zh = tagZh(single.ns, single.tag);
+      return zh || single.tag;
+    };
+    const row = el('div', { class: 'relax-row', attrs: { 'aria-label': '去掉一个标签重新搜索' } });
+    for (const term of includes) {
+      row.append(el('button', {
+        class: 'chip chip-relax', attrs: { type: 'button', title: `去掉 ${term} 再搜索` },
+        onclick: () => {
+          const rest = terms.filter((t) => t !== term).join(' ');
+          input.value = rest;
+          submitSearch();
+        },
+      }, `去掉「${labelOf(term)}」`));
+    }
+    return el('div', { class: 'relax-box' },
+      el('div', { class: 'relax-title', text: `全部 ${includes.length} 个条件需同时满足（空格/+ 为 AND），没有作品同时命中。可去掉一个条件重试：` }),
+      row,
+    );
+  }
+
   function ensureFeed() {
     if (!feed) {
       feed = new GalleryFeed({
         listEl, footerEl, scroller: container,
         fetchPage: fetchSearchPage, onOpen: openGallery,
         emptyTitle: '没有找到结果',
-        emptyHint: '换个关键词，或放宽分类 / 高级筛选条件。可直接输入中文标签（如 巨乳、中文、全彩）自动转成英文；支持 +包含 / -排除，如 +巨乳 -中文（空格分隔）；手写多词标签用引号，如 female:"big breasts"、language:chinese。',
+        emptyHint: '换个关键词，或放宽分类 / 高级筛选条件。多个标签（空格或 + 连接）表示「同时满足」，标签越多结果越少；可点下方按钮去掉某个标签重试。可直接输入中文标签（如 巨乳、中文、全彩）自动转成英文；支持 +包含 / -排除；手写多词标签用引号，如 female:"big breasts"。',
+        emptyActions: buildRelaxActions,
         onPage: (res) => updateInfo(res),
       });
       S.feed = feed;

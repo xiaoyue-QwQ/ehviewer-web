@@ -177,6 +177,8 @@ ehviewer-web/
 | `-女同` | `-female:yuri` | 中文别名同样支持排除 |
 | `巨乳 -中文` | `female:"big breasts$" -language:chinese` | 不加 `+` 的词默认就是包含 |
 
+**可叠加标签数量没有上限（v1.0.7）**：空格/`+` 连接的标签都按 E-Hentai 的 AND 语义发送（`f_search=female:"small breasts$" female:incest language:chinese`），站内搜索本身不限制标签个数，标签越多命中越少。若结果为 0，不是被截断，而是没有作品同时满足全部条件——v1.0.7 的空结果页会列出每个已选条件，提供「去掉「贫乳」/去掉「乱伦」…」按钮一键放宽重搜，并在提示里说明 AND 语义。
+
 规则：`+` 表示包含（输出时去掉加号，E-Hentai 包含项无需加号）；`-` 表示排除（输出 `-标签`，负号紧贴标签不能有空格）；英文多词标签手写时仍需引号（`female:"big breasts"` 会自动补 `$`）；未识别中文原样保留并在提示里说明。只有「恰好一个包含标签」时才走 `/tag/` 路由，带 `-` 或多标签都走 `f_search`。
 
 **数据来源**：原版 EhViewer 使用的 `tag-translations-zh-rCN`（Mapaler/EhViewer `tag-translations` 分支，原版 `EhTagDatabase` 同款数据源，共 35,587 条）；剔除译文与原名相同的 5,274 条后内置 **30,301 条**（female 589 / male 551 / language 87 / other 59 / mixed 22 / reclass 10 / parody 2,194 / character 5,416 / artist 11,820 / group 9,479 / cosplayer 74）。由 `python tools/build_tagdb.py --raw <原始文件>` 生成 `public/js/tagdb.data.js`（约 930 KB，**懒加载**：只在打开搜索页或详情页时加载；加载失败自动退化为纯英文，不影响使用）。
