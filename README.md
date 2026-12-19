@@ -152,11 +152,14 @@ ehviewer-web/
 
 | 功能 | 说明 |
 | --- | --- |
-| 详情页标签 | 显示为 `英文 (中文)`，如 `big breasts (巨乳)`、`chinese (汉语)`、`glasses (眼镜)`；分组标题显示中文（语言 / 女性 / 原作…，title 为英文命名空间）。**点标签搜索只用英文 `female:"big breasts"`，括号内的中文不参与搜索、不进请求 URL** |
-| 搜索框中文 | 输入中文立即出现候选（`巨乳` → `female:"big breasts"`），点选后替换为英文并直接搜索；不点候选直接回车也会自动把中文标签词转换为英文查询（`中文 巨乳` → `language:chinese female:"big breasts"`） |
+| 详情页标签 | 显示为 `英文 (中文)`，如 `big breasts (巨乳)`、`chinese (汉语)`、`glasses (眼镜)`；分组标题显示中文（语言 / 女性 / 原作…，title 为英文命名空间）。**点标签搜索只用英文 `female:"big breasts$"`，括号内的中文不参与搜索、不进请求 URL** |
+| 标签语法（v1.0.3 修复） | **多词标签必须写成 `命名空间:"标签$"`**（`$` 在引号内末尾，是 E-Hentai 的精确标签结束符）；只写 `female:"big breasts"` 不带 `$` 会被站点当普通关键词短语 → 0 结果（单词标签 `language:chinese` 不受影响）。已对齐原版 `wrapTagKeyword`/`TagSuggestion.rebuildKeyword`；搜索框手写 `female:"big breasts"` 回车也会自动补上 `$` 并提示 |
+| 搜索框中文 | 输入中文立即出现候选（`巨乳` → `female:"big breasts$"`，下拉显示不带 `$` 的友好形式），点选后替换为英文并直接搜索；不点候选直接回车也会自动把中文标签词转换为英文查询（`中文 巨乳` → `language:chinese female:"big breasts$"`） |
 | 转换提示 | 搜索栏下方显示「中文已转换：巨乳 → female:"big breasts"」；未识别的中文单独提示并保留原文（e站只索引英文标签） |
 | 常见别名 | `中文/汉语/国语/简中/繁中 → language:chinese`、`日文/日语`、`英文/英语`、`韩文/韩语`、`无码/无修 → other:uncensored`、`黑丝/白丝/丝袜 → female:stockings`、`女同 → female:yuri`、`NTR → female:netorare` 等（见 `public/js/tagdb.js` 的 `ALIASES`） |
 | 多义词选取 | 同一中文对应多个英文标签时按 语言 > 女性 > 男性 > 其他 > 混合 > 重分类 > 原作 > 角色 > 画师 > 团队 > Coser 取第一个（如 `巨乳 → female:"big breasts"`、`全彩 → other:"full color"`）；联想下拉会列出所有匹配的词条 |
+
+> 排查记录：用户反馈“部分标签明明有作品却 0 结果”。对照原版确认是**多词标签缺少 `$` 结束符**——`?f_search=female:"big breasts"` 被 E-Hentai 当作标题短语搜索；改为 `?f_search=female:"big breasts$"` 后正确命中。单字/单词标签（如 `language:chinese`）不需要引号与 `$`，所以此前“部分标签正常”。
 
 **数据来源**：原版 EhViewer 使用的 `tag-translations-zh-rCN`（Mapaler/EhViewer `tag-translations` 分支，原版 `EhTagDatabase` 同款数据源，共 35,587 条）；剔除译文与原名相同的 5,274 条后内置 **30,301 条**（female 589 / male 551 / language 87 / other 59 / mixed 22 / reclass 10 / parody 2,194 / character 5,416 / artist 11,820 / group 9,479 / cosplayer 74）。由 `python tools/build_tagdb.py --raw <原始文件>` 生成 `public/js/tagdb.data.js`（约 930 KB，**懒加载**：只在打开搜索页或详情页时加载；加载失败自动退化为纯英文，不影响使用）。
 

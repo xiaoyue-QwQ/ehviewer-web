@@ -46,8 +46,18 @@ function rankQuery(q) {
   return i < 0 ? 50 : i;
 }
 
+/**
+ * 构造 E-Hentai 能识别的标签查询：
+ * - 单词标签：`female:glasses`
+ * - 多词标签：`female:"big breasts$"`（引号内的 `$` 是 E-Hentai 的精确标签结束符，缺了它站点会把整段当标题短语→0 结果）
+ */
+export function tagQuery(ns, tag) {
+  const t = String(tag == null ? '' : tag).trim().replace(/\s+/g, ' ');
+  return /[\s"]/.test(t) ? `${ns}:"${t}$"` : `${ns}:${t}`;
+}
+
 function makeQuery(ns, tag) {
-  return /[\s"]/.test(tag) ? `${ns}:"${tag}"` : `${ns}:${tag}`;
+  return tagQuery(ns, tag);
 }
 
 function buildIndex() {
@@ -76,7 +86,10 @@ function buildIndex() {
   byZh.forEach((arr) => arr.sort((a, b) => rankQuery(a) - rankQuery(b) || a.length - b.length));
   byZh.forEach((arr, zh) => {
     if (!zh) return;
-    suggestions.push({ zh, query: arr[0], pr: rankQuery(arr[0]) });
+    const q = arr[0];
+    // 下拉里显示不带 $ 的友好写法，实际插入用带 $ 的精确查询
+    const display = q.replace(/\$"$/, '"');
+    suggestions.push({ zh, query: q, display, pr: rankQuery(q) });
   });
   for (const k of byZh.keys()) if (k.length > maxKeyLen) maxKeyLen = k.length;
 }
@@ -146,10 +159,10 @@ export function suggestZh(text, limit = 8) {
   for (const e of suggestions) {
     if (!e.zh.includes(q)) continue;
     const rank = e.zh === q ? 0 : (e.zh.startsWith(q) ? 1 : 2);
-    out.push({ zh: e.zh, query: e.query, rank, len: e.zh.length, pr: e.pr });
+    out.push({ zh: e.zh, query: e.query, display: e.display, rank, len: e.zh.length, pr: e.pr });
   }
   out.sort((a, b) => a.rank - b.rank || a.len - b.len || a.pr - b.pr);
-  return out.slice(0, limit).map(({ zh, query }) => ({ zh, query }));
+  return out.slice(0, limit).map(({ zh, query, display }) => ({ zh, query, display }));
 }
 
 /**
@@ -198,6 +211,8 @@ export function translateQuery(input) {
     }
   }
   out = out.replace(/[ \t]+/g, ' ').trim();
+  // 手写的 `female:"big breasts"` 自动补齐精确标签结束符 `$`（E-Hentai 语法要求）
+  out = out.replace(/([A-Za-z][A-Za-z0-9_-]*):"([^"$]+)"/g, (m, ns, tag) => `${ns}:"${tag}$"`);
   const unresolved = [];
   const re = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+/g;
   let m;

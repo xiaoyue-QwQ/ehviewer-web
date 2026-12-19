@@ -134,7 +134,7 @@ export async function mount(ctx) {
         onclick: () => pickSuggestion(i),
       },
         el('span', { class: 'tag-sug-zh', text: it.zh }),
-        el('span', { class: 'tag-sug-en', text: it.query }),
+        el('span', { class: 'tag-sug-en', text: it.display || it.query }),
       ));
     });
     sugEl.classList.remove('hidden');
@@ -156,6 +156,10 @@ export async function mount(ctx) {
           el('b', { text: c.from }), ' → ', el('code', { text: c.to })));
       }
     }
+    if (n.normalized && n.normalized.from !== n.normalized.to) {
+      kids.push(el('span', { class: 'search-note-label', text: '标签语法已补全：' }),
+        el('span', { class: 'search-note-item' }, el('b', { text: n.normalized.from }), ' → ', el('code', { text: n.normalized.to })));
+    }
     if (n.unresolved && n.unresolved.length) {
       kids.push(el('span', { class: 'search-note-warn', text: `未识别中文：${n.unresolved.join('、')}（e站只索引英文标签，已保留原文参与搜索）` }));
     }
@@ -170,9 +174,9 @@ export async function mount(ctx) {
     ['日文', 'language:japanese'],
     ['英文', 'language:english'],
     ['韩文', 'language:korean'],
-    ['巨乳', 'female:"big breasts"'],
-    ['单女主', 'female:sole female'],
-    ['单男主', 'male:sole male'],
+    ['巨乳', 'female:"big breasts$"'],
+    ['单女主', 'female:"sole female$"'],
+    ['单男主', 'male:"sole male$"'],
     ['排除耽美', '-yaoi'],
   ];
   const quickRow = el('div', { class: 'tag-quick', attrs: { 'aria-label': '常用标签搜索' } },
@@ -381,16 +385,22 @@ export async function mount(ctx) {
       // 把中文标签替换成英文查询写回输入框：搜索 URL、历史记录都只含英文
       input.value = tr.out;
       toast('已转换中文标签：' + tr.changes.map((c) => `${c.from} → ${c.to}`).join('，'), 'info', 3200);
+    } else if (tr.out !== raw) {
+      // 手写的 `female:"big breasts"` 自动补上精确标签结束符 `$`
+      input.value = tr.out;
     }
     let note = { changes: tr.changes, unresolved: tr.unresolved, original: raw };
+    if (!tr.changes.length && !tr.unresolved.length && tr.out !== raw) {
+      note.normalized = { from: raw, to: tr.out };
+    }
     if (!tr.changes.length && opts && opts.picked) {
       note = { changes: [{ from: opts.picked.zh, to: opts.picked.query }], unresolved: [] };
     }
     S.note = note;
+    S.searched = true;
     renderNote();
     S.form.keyword = input.value.trim();
     saveHistory(S.form.keyword);
-    S.searched = true;
     S.snapshot = null;
     renderHistory();
     container.scrollTop = 0;

@@ -291,7 +291,7 @@ export async function mount(ctx) {
   /* ---------- 5. 关于 ---------- */
   container.append(
     card('关于',
-      el('div', { class: 'about-line' }, el('b', { text: 'EhViewer Web' }), el('span', { class: 'mini-tag', text: window.__EH_NATIVE__ ? 'v1.0.1 · iOS' : 'v1.0.1 · PWA' })),
+      el('div', { class: 'about-line' }, el('b', { text: 'EhViewer Web' }), el('span', { class: 'mini-tag', text: window.__EH_NATIVE__ ? 'v1.0.3 · iOS' : 'v1.0.3 · PWA' })),
       el('div', { class: 'set-desc pad', text: window.__EH_NATIVE__ ? '把 EhViewer（Android，GPLv3）的解析规则搬到 iOS 原生壳：服务器同步信息（首页 / 热门 / 收藏）优先，站内搜索次之；页面与图床由 App 内置网络层代取。' : '把 EhViewer（Android，GPLv3）的解析规则搬到网页：服务器同步信息（首页 / 热门 / 收藏）优先，站内搜索次之；页面由本机 Node 代理代取，规避浏览器跨域与图床防盗链。' }),
       aboutServerEl,
       el('div', { class: 'set-desc pad', text: '本项目基于 GPLv3 发布，解析规则参考 EhViewer_CN_SXJ（BiLi_PC_Gamer 分支）。' }),

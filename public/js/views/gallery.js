@@ -8,7 +8,7 @@ import { galleryDetailUrl, siteHost, parseGalleryDetail, langLabel } from '../pa
 import { categoryBadge, ratingView, displayTitle, refForThumb, errorBox } from '../render.js';
 import { requestSearch } from './search.js';
 import { diagBox, getLastDiag } from '../diag.js';
-import { loadTagDB, tagZh, groupZh } from '../tagdb.js';
+import { loadTagDB, tagZh, groupZh, tagQuery } from '../tagdb.js';
 
 const PREVIEW_COLS = 4;
 let lastScroll = { gid: 0, top: 0 };
@@ -237,8 +237,9 @@ export async function mount(ctx) {
     for (const g of d.tagGroups) {
       const items = el('div', { class: 'tag-items' });
       for (const t of g.tags) {
-        // 搜索关键词只用英文标签（括号里的中文译文不参与搜索、也不进请求 URL）
-        const kw = `${g.ns}:"${t}"`;
+        // 搜索关键词只用英文标签（括号里的中文译文不参与搜索、也不进请求 URL）；
+        // 多词标签用 `ns:"tag$"`（$ 是 E-Hentai 的精确标签结束符，缺少会搜不到）
+        const kw = tagQuery(g.ns, t);
         const zh = tagZh(g.ns, t);
         const label = zh && zh !== t ? `${t} (${zh})` : t;
         items.append(el('button', {
