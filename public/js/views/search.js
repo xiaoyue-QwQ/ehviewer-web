@@ -5,6 +5,7 @@ import { settings } from '../store.js';
 import { fetchPage } from '../api.js';
 import { parseGalleryList, buildListUrl, siteHost, CAT, CATEGORY_META, CATEGORY_LIST } from '../parsers.js';
 import { GalleryFeed } from '../feed.js';
+import { loadTagDB, translateQuery, suggestZh } from '../tagdb.js';
 
 const HIST_KEY = 'ehviewer-web.search-history.v1';
 const MAX_HISTORY = 12;
@@ -55,11 +56,13 @@ export async function mount(ctx) {
   let newRun = false;
   if (pendingQuery != null) {
     S.form.keyword = pendingQuery;
+    S.note = null;
     pendingQuery = null;
     S.searched = true;
     S.snapshot = null;
     newRun = true;
   }
+  loadTagDB().catch(() => null);
   let destroyed = false;
   let feed = S.feed;
   let listEl, footerEl, infoEl, histEl;
@@ -69,7 +72,7 @@ export async function mount(ctx) {
 
   // 搜索框
   const input = el('input', {
-    class: 'search-input', type: 'search', placeholder: '关键词 / 标签，如 blue archive 或 female:"big breasts"',
+    class: 'search-input', type: 'search', placeholder: '关键词 / 中文标签，如 巨乳、中文、blue archive',
     value: S.form.keyword, attrs: { enterkeyhint: 'search', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' },
   });
   const form = el('form', { class: 'search-bar', attrs: { role: 'search' }, onsubmit: (e) => { e.preventDefault(); submitSearch(); } },
@@ -78,6 +81,88 @@ export async function mount(ctx) {
     el('button', { class: 'btn btn-primary search-go', attrs: { type: 'submit' } }, '搜索'),
   );
   head.append(form);
+
+  // 中文标签联想下拉（输入中文时出现，点选后替换为英文标签并直接搜索）
+  const sugEl = el('div', { class: 'tag-sug hidden', attrs: { role: 'listbox', 'aria-label': '中文标签候选' } });
+  const noteEl = el('div', { class: 'search-note hidden' });
+  head.append(sugEl, noteEl);
+  let sugList = [];
+  let sugRange = { start: 0, end: 0 };
+
+  function hideSuggestions() {
+    sugList = [];
+    sugEl.classList.add('hidden');
+    clear(sugEl);
+  }
+
+  function currentWordInfo() {
+    const v = input.value;
+    const end = typeof input.selectionStart === 'number' ? input.selectionStart : v.length;
+    let start = end;
+    while (start > 0 && !/\s/.test(v[start - 1])) start -= 1;
+    return { word: v.slice(start, end), start, end };
+  }
+
+  function pickSuggestion(i) {
+    const it = sugList[i];
+    if (!it) return;
+    const v = input.value;
+    const before = v.slice(0, sugRange.start);
+    const after = v.slice(sugRange.end);
+    const sepA = before && !/\s$/.test(before) ? ' ' : '';
+    const sepB = after && !/^\s/.test(after) ? ' ' : '';
+    input.value = before + sepA + it.query + sepB + after;
+    hideSuggestions();
+    try { input.focus(); } catch (_) { /* ignore */ }
+    submitSearch({ picked: it });
+  }
+
+  async function refreshSuggestions() {
+    if (destroyed) return;
+    const { word, start, end } = currentWordInfo();
+    if (!/[\u3400-\u4dbf\u4e00-\u9fff]/.test(word)) { hideSuggestions(); return; }
+    await loadTagDB();
+    if (destroyed) return;
+    const list = suggestZh(word, 8);
+    sugList = list;
+    sugRange = { start, end };
+    clear(sugEl);
+    if (!list.length) { sugEl.classList.add('hidden'); return; }
+    list.forEach((it, i) => {
+      sugEl.append(el('button', {
+        class: 'tag-sug-item', attrs: { type: 'button' },
+        onclick: () => pickSuggestion(i),
+      },
+        el('span', { class: 'tag-sug-zh', text: it.zh }),
+        el('span', { class: 'tag-sug-en', text: it.query }),
+      ));
+    });
+    sugEl.classList.remove('hidden');
+  }
+
+  input.addEventListener('input', () => { refreshSuggestions(); });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideSuggestions(); });
+  input.addEventListener('blur', () => { setTimeout(() => { if (!destroyed) hideSuggestions(); }, 160); });
+
+  function renderNote() {
+    clear(noteEl);
+    const n = S.note;
+    if (!n || !S.searched) { noteEl.classList.add('hidden'); return; }
+    const kids = [];
+    if (n.changes && n.changes.length) {
+      kids.push(el('span', { class: 'search-note-label', text: '中文已转换：' }));
+      for (const c of n.changes) {
+        kids.push(el('span', { class: 'search-note-item' },
+          el('b', { text: c.from }), ' → ', el('code', { text: c.to })));
+      }
+    }
+    if (n.unresolved && n.unresolved.length) {
+      kids.push(el('span', { class: 'search-note-warn', text: `未识别中文：${n.unresolved.join('、')}（e站只索引英文标签，已保留原文参与搜索）` }));
+    }
+    if (!kids.length) { noteEl.classList.add('hidden'); return; }
+    noteEl.append(...kids);
+    noteEl.classList.remove('hidden');
+  }
 
   // 常用标签快捷搜索：直接按站点要求的 命名空间:标签 形式填入（多词标签自动加引号）
   const QUICK_TAGS = [
@@ -263,7 +348,7 @@ export async function mount(ctx) {
         listEl, footerEl, scroller: container,
         fetchPage: fetchSearchPage, onOpen: openGallery,
         emptyTitle: '没有找到结果',
-        emptyHint: '换个关键词，或放宽分类 / 高级筛选条件。标签请用英文写法「命名空间:标签」，多词加引号，如 female:"big breasts"、language:chinese（中文标签名无法直接搜，可用上方常用标签）。',
+        emptyHint: '换个关键词，或放宽分类 / 高级筛选条件。现在可以直接输入中文标签（如 巨乳、中文、全彩）自动转换成英文；也可手写「命名空间:标签」，多词加引号，如 female:"big breasts"、language:chinese。',
         onPage: (res) => updateInfo(res),
       });
       S.feed = feed;
@@ -285,8 +370,24 @@ export async function mount(ctx) {
     feed.reset();
   }
 
-  function submitSearch() {
+  async function submitSearch(opts = {}) {
+    hideSuggestions();
     readAdv();
+    await loadTagDB();
+    if (destroyed) return;
+    const raw = input.value.trim();
+    const tr = translateQuery(raw);
+    if (tr.changes.length) {
+      // 把中文标签替换成英文查询写回输入框：搜索 URL、历史记录都只含英文
+      input.value = tr.out;
+      toast('已转换中文标签：' + tr.changes.map((c) => `${c.from} → ${c.to}`).join('，'), 'info', 3200);
+    }
+    let note = { changes: tr.changes, unresolved: tr.unresolved, original: raw };
+    if (!tr.changes.length && opts && opts.picked) {
+      note = { changes: [{ from: opts.picked.zh, to: opts.picked.query }], unresolved: [] };
+    }
+    S.note = note;
+    renderNote();
     S.form.keyword = input.value.trim();
     saveHistory(S.form.keyword);
     S.searched = true;
@@ -308,6 +409,7 @@ export async function mount(ctx) {
 
   // 初始渲染状态
   syncChips();
+  renderNote();
   renderHistory();
 
   if (newRun) {

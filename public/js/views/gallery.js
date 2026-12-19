@@ -8,6 +8,7 @@ import { galleryDetailUrl, siteHost, parseGalleryDetail, langLabel } from '../pa
 import { categoryBadge, ratingView, displayTitle, refForThumb, errorBox } from '../render.js';
 import { requestSearch } from './search.js';
 import { diagBox, getLastDiag } from '../diag.js';
+import { loadTagDB, tagZh, groupZh } from '../tagdb.js';
 
 const PREVIEW_COLS = 4;
 let lastScroll = { gid: 0, top: 0 };
@@ -79,6 +80,8 @@ export async function mount(ctx) {
       }
     }
     if (destroyed) return;
+    await loadTagDB().catch(() => null);
+    if (destroyed) return;
     renderDetail();
   }
 
@@ -86,6 +89,8 @@ export async function mount(ctx) {
     if (!d) { container.textContent = ''; renderLoading(); await init(true); return; }
     try {
       d = await loadGallery(gid, token, { force: true });
+      if (destroyed) return;
+      await loadTagDB().catch(() => null);
       if (destroyed) return;
       pvGroup = 0;
       commentsExpanded = false;
@@ -232,14 +237,17 @@ export async function mount(ctx) {
     for (const g of d.tagGroups) {
       const items = el('div', { class: 'tag-items' });
       for (const t of g.tags) {
+        // 搜索关键词只用英文标签（括号里的中文译文不参与搜索、也不进请求 URL）
         const kw = `${g.ns}:"${t}"`;
+        const zh = tagZh(g.ns, t);
+        const label = zh && zh !== t ? `${t} (${zh})` : t;
         items.append(el('button', {
           class: 'tag-chip', attrs: { type: 'button', title: `搜索 ${kw}` },
           onclick: () => { requestSearch(kw); shell.navigate('#/search'); },
-        }, t));
+        }, label));
       }
       blocks.append(el('div', { class: 'tag-block' },
-        el('div', { class: 'tag-ns', text: g.ns }),
+        el('div', { class: 'tag-ns', text: groupZh(g.ns) || g.ns, attrs: { title: g.ns } }),
         items,
       ));
     }

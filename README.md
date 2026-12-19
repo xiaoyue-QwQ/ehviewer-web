@@ -109,6 +109,9 @@ ehviewer-web/
 │     ├─ parsers.js         解析层（从 EhViewer Java 移植，见下表）
 │     ├─ api.js             与本机代理通信
 │     ├─ gallery-store.js   详情缓存 + pToken 按需拉取（对应 SpiderQueen 流程）
+│     ├─ tagdb.js           标签中文翻译 / 中文搜索转换 / 中文联想（懒加载 tagdb.data.js）
+│     ├─ tagdb.data.js      内置中文标签库（30,301 条，由 tools/build_tagdb.py 生成）
+│     ├─ diag.js            网络请求诊断记录（错误页 / 搜索无结果 / 设置页展示）
 │     ├─ feed.js            列表流：分页、骨架屏、无限滚动、快照恢复
 │     ├─ render.js          卡片/徽章/状态占位
 │     ├─ store.js           设置、阅读进度、最近阅读
@@ -119,8 +122,10 @@ ehviewer-web/
 │  ├─ fixtures/*.html       夹具（列表/详情/阅读页/收藏/空结果）
 │  ├─ shots.mjs             Chrome 无头冒烟测试 + 截图
 │  ├─ make-webclip.mjs      生成 WebClip 描述文件
+│  ├─ build_tagdb.py        把原版 zh-rCN 标签翻译库转换为 public/js/tagdb.data.js
 │  └─ make_icons.py         生成应用图标（Pillow）
 ├─ tests/parsers.test.mjs   解析器单元测试（node --test + jsdom）
+├─ tests/tagdb.test.mjs     标签中文查询 / 中文搜索转换单元测试
 └─ LICENSE                  GPLv3（与上游一致）
 ```
 
@@ -142,6 +147,20 @@ ehviewer-web/
 | `EhEngine.signIn` / `SignInParser` | `server.mjs#handleLogin` | 表单字段 `UserName/PassWord/submit/CookieDate/temporary_https`、`You are now logged in as:` 成功判定 |
 | `SpiderQueen` 分页取 pToken | `gallery-store.js#tokenForPage` | 先查详情 `?p=0` 预览，按 `previewPerPage` 推算并增量拉 `?p=k` |
 | `EhUrl` / `EhConfig` | `siteHost`、`CAT` | 表站/里站域名、分类常量 `1..1024` |
+
+## 标签中文翻译与中文搜索（v1.0.2）
+
+| 功能 | 说明 |
+| --- | --- |
+| 详情页标签 | 显示为 `英文 (中文)`，如 `big breasts (巨乳)`、`chinese (汉语)`、`glasses (眼镜)`；分组标题显示中文（语言 / 女性 / 原作…，title 为英文命名空间）。**点标签搜索只用英文 `female:"big breasts"`，括号内的中文不参与搜索、不进请求 URL** |
+| 搜索框中文 | 输入中文立即出现候选（`巨乳` → `female:"big breasts"`），点选后替换为英文并直接搜索；不点候选直接回车也会自动把中文标签词转换为英文查询（`中文 巨乳` → `language:chinese female:"big breasts"`） |
+| 转换提示 | 搜索栏下方显示「中文已转换：巨乳 → female:"big breasts"」；未识别的中文单独提示并保留原文（e站只索引英文标签） |
+| 常见别名 | `中文/汉语/国语/简中/繁中 → language:chinese`、`日文/日语`、`英文/英语`、`韩文/韩语`、`无码/无修 → other:uncensored`、`黑丝/白丝/丝袜 → female:stockings`、`女同 → female:yuri`、`NTR → female:netorare` 等（见 `public/js/tagdb.js` 的 `ALIASES`） |
+| 多义词选取 | 同一中文对应多个英文标签时按 语言 > 女性 > 男性 > 其他 > 混合 > 重分类 > 原作 > 角色 > 画师 > 团队 > Coser 取第一个（如 `巨乳 → female:"big breasts"`、`全彩 → other:"full color"`）；联想下拉会列出所有匹配的词条 |
+
+**数据来源**：原版 EhViewer 使用的 `tag-translations-zh-rCN`（Mapaler/EhViewer `tag-translations` 分支，原版 `EhTagDatabase` 同款数据源，共 35,587 条）；剔除译文与原名相同的 5,274 条后内置 **30,301 条**（female 589 / male 551 / language 87 / other 59 / mixed 22 / reclass 10 / parody 2,194 / character 5,416 / artist 11,820 / group 9,479 / cosplayer 74）。由 `python tools/build_tagdb.py --raw <原始文件>` 生成 `public/js/tagdb.data.js`（约 930 KB，**懒加载**：只在打开搜索页或详情页时加载；加载失败自动退化为纯英文，不影响使用）。
+
+> 说明：中文搜索是「中文标签 → 英文 `命名空间:标签`」的转换（e-hentai 只索引英文标签），不是把中文当关键词发给站点；不在翻译库里的中文词会提示“未识别”。
 
 ## 与原版 EhViewer 的差异（当前版本刻意不做的部分）
 
