@@ -91,15 +91,22 @@ test('tagdb: 单标签查询识别（走 /tag/ 标签页）', () => {
   assert.equal(parseSingleTag(''), null);
 });
 
-test('tagdb: /tag/ 标签页 URL 与站点画廊标签链接一致', () => {
+test('tagdb: /tag/ 标签页 URL 对齐原版 MODE_TAG（整段 ns:tag 经 URLEncoder：冒号→%3A、空格→+）', () => {
   assert.equal(buildListUrl({ mode: 'tag', site: 'e', page: 0, tagNs: 'female', tagName: 'big breasts' }),
-    'https://e-hentai.org/tag/female:big+breasts');
+    'https://e-hentai.org/tag/female%3Abig+breasts');
+  assert.equal(buildListUrl({ mode: 'tag', site: 'e', page: 0, tagNs: 'female', tagName: 'lolicon' }),
+    'https://e-hentai.org/tag/female%3Alolicon');
+  assert.equal(buildListUrl({ mode: 'tag', site: 'e', page: 0, tagNs: 'language', tagName: 'chinese' }),
+    'https://e-hentai.org/tag/language%3Achinese');
   assert.equal(buildListUrl({ mode: 'tag', site: 'e', page: 0, tagNs: 'other', tagName: 'variant set' }),
-    'https://e-hentai.org/tag/other:variant+set');
+    'https://e-hentai.org/tag/other%3Avariant+set');
   assert.equal(buildListUrl({ mode: 'tag', site: 'e', page: 1, tagNs: 'female', tagName: 'big breasts' }),
-    'https://e-hentai.org/tag/female:big+breasts/1');
+    'https://e-hentai.org/tag/female%3Abig+breasts/1');
   assert.equal(buildListUrl({ mode: 'tag', site: 'ex', page: 0, tagNs: 'female', tagName: 'yuri' }),
-    'https://exhentai.org/tag/female:yuri');
+    'https://exhentai.org/tag/female%3Ayuri');
   assert.equal(buildListUrl({ mode: 'tag', site: 'e', page: 0, tagNs: 'female', tagName: 'fate/stay night' }),
-    'https://e-hentai.org/tag/female:fate%2Fstay+night');
+    'https://e-hentai.org/tag/female%3Afate%2Fstay+night');
+  // 与原版 Java URLEncoder 对齐的边角字符
+  assert.equal(buildListUrl({ mode: 'tag', site: 'e', page: 0, tagNs: 'other', tagName: "it's (test)~" }),
+    'https://e-hentai.org/tag/other%3Ait%27s+%28test%29%7E');
 });

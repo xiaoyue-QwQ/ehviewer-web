@@ -856,11 +856,15 @@ export function buildListUrl(o) {
     return host + '/popular' + (page > 0 ? `?page=${page}` : '');
   }
   if (o.mode === 'tag') {
-    // 单标签页：与站点画廊页标签链接完全一致，如 /tag/female:big+breasts（页 >1 追加 /<pageIndex>）
+    // 单标签页：完全对齐原版 EhViewer ListUrlBuilder.MODE_TAG ——
+    // host + "tag/" + URLEncoder.encode("ns:tag")：冒号必须编码成 %3A（站点对未编码冒号的 /tag/ 路径不识别，会落回空结果/首页），
+    // 空格编码成 +，其余按 application/x-www-form-urlencoded（encodeURIComponent 后再补 Java URLEncoder 会编码的 ! ' ( ) ~）。
     const ns = String(o.tagNs || '').trim().toLowerCase();
     const tag = String(o.tagName || '').trim().replace(/\s+/g, ' ');
-    const enc = encodeURIComponent(tag).replace(/%20/g, '+');
-    return `${host}/tag/${ns}:${enc}` + (page > 0 ? `/${page}` : '');
+    const enc = encodeURIComponent(`${ns}:${tag}`)
+      .replace(/[!'()~]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())
+      .replace(/%20/g, '+');
+    return `${host}/tag/${enc}` + (page > 0 ? `/${page}` : '');
   }
   if (o.mode === 'favorites') {
     const params = [];
